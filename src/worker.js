@@ -168,7 +168,7 @@ function buildReplaceStatements(db, spaceId, payload, now) {
   return stmts;
 }
 
-async function handleApi(request, env) {
+export async function handleApi(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method.toUpperCase();

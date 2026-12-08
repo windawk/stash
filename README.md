@@ -16,11 +16,11 @@
 # 应用远端 D1 迁移
 wrangler d1 migrations apply stash-db --remote
 
-# 部署 Cloudflare Worker + Static Assets
-wrangler deploy
+# 部署 Cloudflare Pages + Functions + D1
+wrangler pages deploy --branch main
 ```
 
 ## 访问地址
 
-- 自定义域名（国内直连）：`https://windawk.ccwu.cc/stash/`
-- Cloudflare Workers：`https://stash.jiangshanjc.workers.dev/`
+- 自定义域名（国内免梯子直连）：`https://windawk.ccwu.cc/stash/`
+- Cloudflare Pages 源站：`https://windawk-stash.pages.dev/`

@@ -1,19 +1,8 @@
 {
   "$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
-  "name": "stash",
-  "main": "src/worker.js",
+  "name": "windawk-stash",
   "compatibility_date": "2026-12-08",
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true
-    }
-  },
-  "assets": {
-    "directory": "./public",
-    "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
-  },
+  "pages_build_output_dir": "./public",
   "d1_databases": [
     {
       "binding": "DB",
