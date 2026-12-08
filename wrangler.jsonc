@@ -1,0 +1,25 @@
+{
+  "$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
+  "name": "moving-inventory",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-08",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "moving-inventory-db",
+      "database_id": "c1a50152-0589-4f83-9c97-1856c1a5ef71",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

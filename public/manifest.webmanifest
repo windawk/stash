@@ -1,0 +1,19 @@
+{
+  "name": "搬家装箱记",
+  "short_name": "装箱记",
+  "description": "轻量级手机端搬家物品装箱记录与秒搜工具，离线可用",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F5F0",
+  "theme_color": "#F7F5F0",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
