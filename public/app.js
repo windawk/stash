@@ -1,38 +1,59 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'moving_inventory_v1';
-  const SPACE_META_KEY = 'moving_inventory_space_meta_v1';
-  const DATA_VERSION = 1;
+  const STORAGE_KEY = 'stash_inventory_v1';
+  const LEGACY_STORAGE_KEY = 'moving_inventory_v1';
+  const SPACE_META_KEY = 'stash_space_meta_v1';
+  const DATA_VERSION = 2;
 
   const DEFAULT_ROOMS = [
     { id: 'room_living', name: '客厅', emoji: '🛋️' },
     { id: 'room_master', name: '主卧', emoji: '🛏️' },
     { id: 'room_second', name: '次卧', emoji: '🪴' },
+    { id: 'room_study', name: '书房', emoji: '💻' },
     { id: 'room_kitchen', name: '厨房', emoji: '🍳' },
     { id: 'room_bath', name: '卫生间', emoji: '🧴' },
-    { id: 'room_study', name: '书房', emoji: '💻' },
     { id: 'room_balcony', name: '阳台', emoji: '🧺' },
     { id: 'room_entry', name: '玄关/储物', emoji: '📦' }
   ];
 
-  const STATUS_LIST = [
-    { key: 'packing', label: '打包中', cls: 'status-packing' },
-    { key: 'sealed', label: '已封箱', cls: 'status-sealed' },
-    { key: 'moved', label: '已搬入', cls: 'status-moved' },
-    { key: 'unpacked', label: '已拆箱', cls: 'status-unpacked' }
+  const CONTAINER_TYPES = [
+    { id: 'box', label: '收纳箱/纸箱', emoji: '📦' },
+    { id: 'drawer', label: '抽屉', emoji: '🗄️' },
+    { id: 'cabinet', label: '柜子/衣柜', emoji: '🚪' },
+    { id: 'basket', label: '收纳盒/篮', emoji: '🧺' },
+    { id: 'bag', label: '包/行李箱', emoji: '🎒' },
+    { id: 'shelf', label: '架子/桌面', emoji: '📍' }
   ];
+
+  const STATUS_LIST = [
+    { key: 'active', label: '在位常取', cls: 'status-active' },
+    { key: 'stored', label: '封存收纳', cls: 'status-stored' },
+    { key: 'moving', label: '搬运外带', cls: 'status-moving' },
+    { key: 'review', label: '待整理', cls: 'status-review' }
+  ];
+
+  const LEGACY_STATUS_MAP = {
+    unpacked: 'active',
+    sealed: 'stored',
+    moved: 'moving',
+    packing: 'review'
+  };
 
   const TAG_OPTIONS = [
-    { id: 'fragile', label: '🍷 易碎品', short: '易碎', cls: 'tag-fragile' },
-    { id: 'priority', label: '⚡ 优先拆', short: '优先拆', cls: 'tag-priority' },
-    { id: 'valuable', label: '💎 贵重物品', short: '贵重', cls: 'tag-valuable' },
-    { id: 'care', label: '❄️ 怕压/防潮', short: '怕压', cls: 'tag-care' }
+    { id: 'frequent', label: '⚡ 高频常用', short: '常用', cls: 'tag-frequent' },
+    { id: 'valuable', label: '💎 贵重/证件', short: '贵重', cls: 'tag-valuable' },
+    { id: 'fragile', label: '🍷 易碎怕压', short: '易碎', cls: 'tag-fragile' },
+    { id: 'seasonal', label: '🗓️ 换季/备用', short: '换季', cls: 'tag-seasonal' }
   ];
 
-  const ROOM_EMOJIS = ['🛋️', '🛏️', '🍳', '🧴', '💻', '🧺', '📦', '🚪', '🧸', '👗', '🍽️', '🚗'];
+  const LEGACY_TAG_MAP = {
+    priority: 'frequent',
+    care: 'seasonal'
+  };
 
-  // App state
+  const ROOM_EMOJIS = ['🛋️', '🛏️', '💻', '🍳', '🧴', '🧺', '📦', '🚪', '🧸', '👗', '🚗', '🏢'];
+
   let state = {
     version: DATA_VERSION,
     isSample: false,
@@ -44,9 +65,9 @@
   };
 
   let cloud = {
-    status: 'connecting', // 'connecting' | 'synced' | 'syncing' | 'offline'
+    status: 'connecting',
     code: '',
-    name: '搬家装箱记',
+    name: 'Stash',
     lastPullAt: 0
   };
 
@@ -61,6 +82,7 @@
     quickSelectedBoxId: null,
     editItemQty: 1,
     boxFormSelectedRoomId: null,
+    boxFormContainerType: 'box',
     boxFormSelectedTags: [],
     newRoomEmoji: '🛋️'
   };
@@ -104,59 +126,94 @@
     }, 2200);
   }
 
+  function normalizeStatus(status) {
+    if (STATUS_LIST.some((s) => s.key === status)) return status;
+    return LEGACY_STATUS_MAP[status] || 'active';
+  }
+
+  function normalizeTags(tags) {
+    if (!Array.isArray(tags)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of tags) {
+      const mapped = LEGACY_TAG_MAP[raw] || raw;
+      if (TAG_OPTIONS.some((t) => t.id === mapped) && !seen.has(mapped)) {
+        seen.add(mapped);
+        out.push(mapped);
+      }
+    }
+    return out;
+  }
+
+  function normalizeBox(box) {
+    return {
+      ...box,
+      containerType: CONTAINER_TYPES.some((c) => c.id === box.containerType) ? box.containerType : 'box',
+      status: normalizeStatus(box.status),
+      tags: normalizeTags(box.tags)
+    };
+  }
+
+  function getContainerMeta(typeId) {
+    return CONTAINER_TYPES.find((c) => c.id === typeId) || CONTAINER_TYPES[0];
+  }
+
   function createSampleState() {
     const now = Date.now();
     const rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
-    const box1Id = uid('box');
-    const box2Id = uid('box');
-    const box3Id = uid('box');
+    const box1Id = uid('loc');
+    const box2Id = uid('loc');
+    const box3Id = uid('loc');
 
     const boxes = [
       {
         id: box1Id,
         code: '01',
-        name: '洗漱与吹风机',
-        roomId: 'room_bath',
-        status: 'sealed',
-        tags: ['priority'],
-        note: '白色中号整理箱，到新家当晚要用',
+        name: '电视柜左抽屉',
+        containerType: 'drawer',
+        roomId: 'room_living',
+        status: 'active',
+        tags: ['frequent'],
+        note: '日常小工具与遥控器常放这里',
         createdAt: now - 3600000 * 3,
         updatedAt: now - 3600000 * 3
       },
       {
         id: box2Id,
         code: '02',
-        name: '餐具与玻璃杯',
-        roomId: 'room_kitchen',
-        status: 'sealed',
-        tags: ['fragile'],
-        note: '已包气泡膜，轻拿轻放',
+        name: '换季衣物收纳箱',
+        containerType: 'box',
+        roomId: 'room_master',
+        status: 'stored',
+        tags: ['seasonal'],
+        note: '衣柜顶层右侧白色大箱，搬家时可直接整箱带走',
         createdAt: now - 3600000 * 2,
         updatedAt: now - 3600000 * 2
       },
       {
         id: box3Id,
         code: '03',
-        name: '数码线材与证件',
+        name: '证件与数码盒',
+        containerType: 'basket',
         roomId: 'room_study',
-        status: 'packing',
-        tags: ['valuable', 'priority'],
-        note: '随身带走',
+        status: 'active',
+        tags: ['valuable', 'frequent'],
+        note: '书桌右下角带锁抽屉内',
         createdAt: now - 3600000,
         updatedAt: now - 3600000
       }
     ];
 
     const items = [
-      { id: uid('item'), boxId: box1Id, name: '戴森吹风机', qty: 1, note: '含顺滑风嘴', unpacked: false, createdAt: now - 3500000 },
-      { id: uid('item'), boxId: box1Id, name: '电动牙刷与充电座', qty: 2, note: '', unpacked: false, createdAt: now - 3400000 },
-      { id: uid('item'), boxId: box1Id, name: '浴巾与毛巾', qty: 4, note: '新洗好的', unpacked: false, createdAt: now - 3300000 },
-      { id: uid('item'), boxId: box2Id, name: '陶瓷饭碗与盘子', qty: 8, note: '', unpacked: false, createdAt: now - 2500000 },
-      { id: uid('item'), boxId: box2Id, name: '手冲咖啡壶', qty: 1, note: '玻璃壶身', unpacked: false, createdAt: now - 2400000 },
-      { id: uid('item'), boxId: box2Id, name: '筷子与勺子', qty: 1, note: '整盒装', unpacked: false, createdAt: now - 2300000 },
-      { id: uid('item'), boxId: box3Id, name: 'MacBook 充电器', qty: 1, note: 'Type-C 线在侧袋', unpacked: false, createdAt: now - 1500000 },
-      { id: uid('item'), boxId: box3Id, name: '户口本与房产证', qty: 1, note: '透明文件袋', unpacked: false, createdAt: now - 1400000 },
-      { id: uid('item'), boxId: box3Id, name: '公牛插线板', qty: 2, note: '', unpacked: false, createdAt: now - 1300000 }
+      { id: uid('item'), boxId: box1Id, name: '5号与7号备用电池', qty: 8, note: '南孚聚能环', unpacked: false, createdAt: now - 3500000 },
+      { id: uid('item'), boxId: box1Id, name: '剪刀与透明胶带', qty: 1, note: '', unpacked: false, createdAt: now - 3400000 },
+      { id: uid('item'), boxId: box1Id, name: 'HDMI 2.1 连接线', qty: 2, note: '2米黑色', unpacked: false, createdAt: now - 3300000 },
+      { id: uid('item'), boxId: box2Id, name: '羽绒服', qty: 2, note: '已抽真空压缩', unpacked: false, createdAt: now - 2500000 },
+      { id: uid('item'), boxId: box2Id, name: '羊绒围巾与手套', qty: 3, note: '', unpacked: false, createdAt: now - 2400000 },
+      { id: uid('item'), boxId: box2Id, name: '备用四件套', qty: 1, note: '浅灰纯棉', unpacked: false, createdAt: now - 2300000 },
+      { id: uid('item'), boxId: box3Id, name: '护照与户口本', qty: 1, note: '透明拉链文件袋', unpacked: false, createdAt: now - 1500000 },
+      { id: uid('item'), boxId: box3Id, name: 'MacBook 充电器与线', qty: 1, note: '', unpacked: false, createdAt: now - 1400000 },
+      { id: uid('item'), boxId: box3Id, name: '2TB 移动硬盘', qty: 1, note: '含照片备份', unpacked: false, createdAt: now - 1300000 }
     ];
 
     return {
@@ -189,7 +246,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && parsed.code) {
           cloud.code = String(parsed.code).toUpperCase();
-          cloud.name = parsed.name || '搬家装箱记';
+          cloud.name = parsed.name || 'Stash';
         }
       }
     } catch {}
@@ -204,7 +261,7 @@
   function loadState() {
     loadSpaceMeta();
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (!raw) {
         state = createSampleState();
         saveState();
@@ -222,7 +279,7 @@
         sortBy: parsed.sortBy === 'updated' ? 'updated' : 'code',
         lastUsedBoxId: parsed.lastUsedBoxId || null,
         rooms: parsed.rooms.length ? parsed.rooms : DEFAULT_ROOMS.map((r) => ({ ...r })),
-        boxes: parsed.boxes,
+        boxes: parsed.boxes.map(normalizeBox),
         items: parsed.items
       };
     } catch (err) {
@@ -240,9 +297,14 @@
     }
   }
 
-  // Cloud D1 API client
-  async function apiRequest(path, options = {}) {
-    const res = await fetch(path, {
+  // Relative API helper so app works cleanly both at / and at /stash/
+  function apiUrl(subPath) {
+    const clean = String(subPath || '').replace(/^\/+/, '');
+    return `./api/${clean}`;
+  }
+
+  async function apiRequest(subPath, options = {}) {
+    const res = await fetch(apiUrl(subPath), {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -266,12 +328,12 @@
 
   function applyCloudBundle(bundle) {
     cloud.code = bundle.space.code;
-    cloud.name = bundle.space.name || '搬家装箱记';
+    cloud.name = bundle.space.name || 'Stash';
     cloud.lastPullAt = Date.now();
     saveSpaceMeta();
 
     state.rooms = Array.isArray(bundle.rooms) && bundle.rooms.length ? bundle.rooms : DEFAULT_ROOMS.map((r) => ({ ...r }));
-    state.boxes = Array.isArray(bundle.boxes) ? bundle.boxes : [];
+    state.boxes = Array.isArray(bundle.boxes) ? bundle.boxes.map(normalizeBox) : [];
     state.items = Array.isArray(bundle.items) ? bundle.items : [];
     state.isSample = Boolean(bundle.space.isSample);
     saveState();
@@ -287,7 +349,7 @@
     try {
       if (targetCode) {
         try {
-          const data = await apiRequest(`/api/spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
+          const data = await apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
           applyCloudBundle(data);
           setCloudStatus('synced');
           if (urlCode && urlCode !== cloud.code) {
@@ -305,11 +367,10 @@
         }
       }
 
-      // Create a new cloud space seeded with current local state
-      const created = await apiRequest('/api/spaces', {
+      const created = await apiRequest('spaces', {
         method: 'POST',
         body: JSON.stringify({
-          name: '搬家装箱记',
+          name: 'Stash',
           rooms: state.rooms,
           boxes: state.boxes,
           items: state.items,
@@ -328,10 +389,10 @@
     if (!cloud.code) return initCloudSync();
     if (!silent) setCloudStatus('syncing');
     try {
-      const data = await apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}`, { method: 'GET' });
+      const data = await apiRequest(`spaces/${encodeURIComponent(cloud.code)}`, { method: 'GET' });
       applyCloudBundle(data);
       setCloudStatus('synced');
-      if (!silent) showToast('已从 D1 云端同步最新数据');
+      if (!silent) showToast('已从云端同步最新数据');
     } catch (err) {
       setCloudStatus('offline');
       if (!silent) showToast(err.message || '云端同步失败');
@@ -351,7 +412,7 @@
 
   function syncUpsertBox(box, initialItems = null) {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/boxes/${encodeURIComponent(box.id)}`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/boxes/${encodeURIComponent(box.id)}`, {
         method: 'PUT',
         body: JSON.stringify(initialItems ? { ...box, initialItems } : box)
       })
@@ -360,7 +421,7 @@
 
   function syncDeleteBox(boxId) {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/boxes/${encodeURIComponent(boxId)}`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/boxes/${encodeURIComponent(boxId)}`, {
         method: 'DELETE'
       })
     );
@@ -368,7 +429,7 @@
 
   function syncBatchAddItems(items) {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/items/batch`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/batch`, {
         method: 'POST',
         body: JSON.stringify({ items })
       })
@@ -377,7 +438,7 @@
 
   function syncUpsertItem(item) {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(item.id)}`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(item.id)}`, {
         method: 'PUT',
         body: JSON.stringify(item)
       })
@@ -386,7 +447,7 @@
 
   function syncDeleteItem(itemId) {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(itemId)}`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(itemId)}`, {
         method: 'DELETE'
       })
     );
@@ -394,7 +455,7 @@
 
   function syncRooms(rooms) {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/rooms`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/rooms`, {
         method: 'PUT',
         body: JSON.stringify({ rooms })
       })
@@ -403,7 +464,7 @@
 
   function syncReplaceState() {
     runCloudWrite(() =>
-      apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}/state`, {
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/state`, {
         method: 'PUT',
         body: JSON.stringify({
           rooms: state.rooms,
@@ -430,7 +491,8 @@
   }
 
   function getStatusMeta(statusKey) {
-    return STATUS_LIST.find((s) => s.key === statusKey) || STATUS_LIST[0];
+    const normalized = normalizeStatus(statusKey);
+    return STATUS_LIST.find((s) => s.key === normalized) || STATUS_LIST[0];
   }
 
   function suggestNextBoxCode() {
@@ -477,7 +539,7 @@
     const pill = $('openSyncBtn');
     const textEl = $('syncPillText');
     const titleEl = $('brandTitle');
-    if (titleEl) titleEl.textContent = cloud.name || '搬家装箱记';
+    if (titleEl) titleEl.textContent = cloud.name || 'Stash';
     if (!pill || !textEl) return;
 
     pill.classList.remove('is-offline', 'is-syncing');
@@ -516,8 +578,8 @@
     const itemEntries = state.items.length;
     const totalQty = state.items.reduce((sum, it) => sum + (Number(it.qty) || 1), 0);
     const statsText = totalQty !== itemEntries
-      ? `${boxCount} 箱 · ${itemEntries} 种物品（共 ${totalQty} 件）`
-      : `${boxCount} 箱 · ${itemEntries} 件物品`;
+      ? `${boxCount} 处收纳 · ${itemEntries} 种物品（共 ${totalQty} 件）`
+      : `${boxCount} 处收纳 · ${itemEntries} 件物品`;
     $('headerStats').textContent = statsText;
   }
 
@@ -561,7 +623,7 @@
 
     html += `
       <button type="button" class="room-tab room-tab-add" id="inlineAddRoomBtn">
-        <span>+ 房间</span>
+        <span>+ 区域</span>
       </button>
     `;
 
@@ -577,20 +639,20 @@
       $('sortLabel').textContent = '最近更新';
     } else {
       boxes = [...boxes].sort(compareBoxCode);
-      $('sortLabel').textContent = '按箱号';
+      $('sortLabel').textContent = '按编号';
     }
 
     const totalItemsInView = boxes.reduce((sum, b) => sum + state.items.filter((i) => i.boxId === b.id).length, 0);
-    const currentRoom = ui.selectedRoomId === 'all' ? '全部房间' : getRoomById(ui.selectedRoomId).name;
-    $('listSummary').textContent = `${currentRoom} · ${boxes.length} 箱 / ${totalItemsInView} 项物品`;
+    const currentRoom = ui.selectedRoomId === 'all' ? '全部区域' : getRoomById(ui.selectedRoomId).name;
+    $('listSummary').textContent = `${currentRoom} · ${boxes.length} 处收纳 / ${totalItemsInView} 项物品`;
 
     if (boxes.length === 0) {
       listEl.innerHTML = `
         <div class="empty-state">
           <div class="empty-state-icon">📦</div>
-          <h3 class="empty-state-title">${ui.selectedRoomId === 'all' ? '还没有箱子记录' : '这个房间还没有箱子'}</h3>
-          <p class="empty-state-desc">点击下方「新建箱子」，贴上箱号并记下装了什么，搬家找东西一秒搞定。</p>
-          <button type="button" class="btn btn-primary" id="emptyNewBoxBtn">+ 新建第一个箱子</button>
+          <h3 class="empty-state-title">${ui.selectedRoomId === 'all' ? '还没有收纳位置' : '这个区域还没有收纳位置'}</h3>
+          <p class="empty-state-desc">点击下方「新建收纳位」，记录抽屉、柜子、收纳箱或搬家纸箱里的东西，随时一秒找到。</p>
+          <button type="button" class="btn btn-primary" id="emptyNewBoxBtn">+ 新建第一个收纳位</button>
         </div>
       `;
       return;
@@ -598,9 +660,10 @@
 
     const html = boxes.map((box) => {
       const room = getRoomById(box.roomId);
+      const containerMeta = getContainerMeta(box.containerType);
       const status = getStatusMeta(box.status);
       const boxItems = getItemsByBox(box.id);
-      const unpackedCount = boxItems.filter((i) => i.unpacked).length;
+      const checkedCount = boxItems.filter((i) => i.unpacked).length;
       const previewItems = boxItems.slice(0, 6);
       const remain = boxItems.length - previewItems.length;
 
@@ -620,10 +683,10 @@
             `).join('')}
             ${remain > 0 ? `<span class="item-chip-more">+${remain} 项</span>` : ''}
           </div>`
-        : `<div class="box-empty-hint">空箱子，点右侧按钮快速添加物品</div>`;
+        : `<div class="box-empty-hint">空收纳位，点右侧按钮快速添加物品</div>`;
 
-      const countText = unpackedCount > 0
-        ? `共 ${boxItems.length} 项 · 已拆 ${unpackedCount}/${boxItems.length}`
+      const countText = checkedCount > 0
+        ? `共 ${boxItems.length} 项 · 已取出/已拆 ${checkedCount}/${boxItems.length}`
         : `共 ${boxItems.length} 项物品${box.note ? ` · ${box.note}` : ''}`;
 
       return `
@@ -632,9 +695,11 @@
             <div class="box-card-head">
               <span class="box-code-badge">#${escapeHtml(box.code)}</span>
               <div class="box-card-title-wrap">
-                <h2 class="box-card-title">${escapeHtml(box.name || `${room.name} ${box.code}号箱`)}</h2>
+                <h2 class="box-card-title">${escapeHtml(box.name || `${room.name} ${containerMeta.label}`)}</h2>
                 <div class="box-card-room">
                   <span>${escapeHtml(room.emoji)} ${escapeHtml(room.name)}</span>
+                  <span>·</span>
+                  <span>${escapeHtml(containerMeta.emoji)} ${escapeHtml(containerMeta.label)}</span>
                 </div>
               </div>
             </div>
@@ -661,16 +726,20 @@
     const matchedItems = state.items.filter((it) => {
       const box = getBoxById(it.boxId);
       const room = box ? getRoomById(box.roomId) : null;
+      const containerMeta = box ? getContainerMeta(box.containerType) : null;
       return (
         it.name.toLowerCase().includes(ql) ||
         (it.note && it.note.toLowerCase().includes(ql)) ||
         (box && String(box.code).toLowerCase().includes(ql)) ||
-        (room && room.name.toLowerCase().includes(ql))
+        (box && box.name && box.name.toLowerCase().includes(ql)) ||
+        (room && room.name.toLowerCase().includes(ql)) ||
+        (containerMeta && containerMeta.label.toLowerCase().includes(ql))
       );
     });
 
     const matchedBoxes = state.boxes.filter((b) => {
       const room = getRoomById(b.roomId);
+      const containerMeta = getContainerMeta(b.containerType);
       const tagLabels = (b.tags || [])
         .map((tid) => (TAG_OPTIONS.find((t) => t.id === tid) || {}).label || '')
         .join(' ');
@@ -679,6 +748,7 @@
         (b.name && b.name.toLowerCase().includes(ql)) ||
         (b.note && b.note.toLowerCase().includes(ql)) ||
         room.name.toLowerCase().includes(ql) ||
+        containerMeta.label.toLowerCase().includes(ql) ||
         tagLabels.toLowerCase().includes(ql)
       );
     }).sort(compareBoxCode);
@@ -688,7 +758,7 @@
         <div class="empty-state">
           <div class="empty-state-icon">🔍</div>
           <h3 class="empty-state-title">没有找到「${escapeHtml(q)}」</h3>
-          <p class="empty-state-desc">试试搜物品关键词、箱子编号，或直接把这件物品记进箱子里。</p>
+          <p class="empty-state-desc">试试搜物品关键词、位置编号，或直接把这件物品记进收纳位里。</p>
           <button type="button" class="btn btn-primary" id="searchQuickAddBtn">⚡ 速记「${escapeHtml(q)}」</button>
         </div>
       `;
@@ -703,6 +773,7 @@
       for (const it of matchedItems) {
         const box = getBoxById(it.boxId);
         const room = box ? getRoomById(box.roomId) : { emoji: '📦', name: '未知' };
+        const containerMeta = box ? getContainerMeta(box.containerType) : CONTAINER_TYPES[0];
         html += `
           <div class="search-item-card" data-jump-box="${escapeHtml(it.boxId)}" data-jump-item="${escapeHtml(it.id)}">
             <div class="search-item-info">
@@ -710,10 +781,10 @@
                 ${highlightMatch(it.name, q)}${it.qty > 1 ? ` <span class="item-chip-qty">×${it.qty}</span>` : ''}
               </div>
               ${it.note ? `<div class="search-item-note">${highlightMatch(it.note, q)}</div>` : ''}
-              ${box && box.name ? `<div class="search-item-note">箱子：${escapeHtml(box.name)}</div>` : ''}
+              <div class="search-item-note">${escapeHtml(containerMeta.emoji)} ${escapeHtml(box && box.name ? box.name : containerMeta.label)}</div>
             </div>
             <div class="search-item-loc">
-              <span class="loc-box-pill">#${escapeHtml(box ? box.code : '?')}号箱</span>
+              <span class="loc-box-pill">#${escapeHtml(box ? box.code : '?')}</span>
               <span class="loc-room-text">${escapeHtml(room.emoji)} ${escapeHtml(room.name)}</span>
             </div>
           </div>
@@ -723,16 +794,17 @@
     }
 
     if (matchedBoxes.length > 0) {
-      html += `<div class="search-section-label">找到 ${matchedBoxes.length} 个相关箱子</div>`;
+      html += `<div class="search-section-label">找到 ${matchedBoxes.length} 处相关收纳位</div>`;
       html += `<div class="search-result-list">`;
       for (const box of matchedBoxes) {
         const room = getRoomById(box.roomId);
+        const containerMeta = getContainerMeta(box.containerType);
         const count = state.items.filter((i) => i.boxId === box.id).length;
         html += `
           <div class="search-item-card" data-jump-box="${escapeHtml(box.id)}">
             <div class="search-item-info">
-              <div class="search-item-name">${highlightMatch(box.name || `${room.name} ${box.code}号箱`, q)}</div>
-              <div class="search-item-note">${escapeHtml(room.emoji)} ${highlightMatch(room.name, q)} · ${count} 项物品${box.note ? ` · ${highlightMatch(box.note, q)}` : ''}</div>
+              <div class="search-item-name">${highlightMatch(box.name || `${room.name} ${containerMeta.label}`, q)}</div>
+              <div class="search-item-note">${escapeHtml(room.emoji)} ${highlightMatch(room.name, q)} · ${escapeHtml(containerMeta.label)} · ${count} 项物品${box.note ? ` · ${highlightMatch(box.note, q)}` : ''}</div>
             </div>
             <div class="search-item-loc">
               <span class="loc-box-pill">#${highlightMatch(box.code, q)}</span>
@@ -764,7 +836,7 @@
     }
   }
 
-  // Sheet 1: Box Detail
+  // Sheet 1: Container Detail
   function openBoxDetail(boxId, options = {}) {
     const box = getBoxById(boxId);
     if (!box) return;
@@ -797,11 +869,12 @@
       return;
     }
     const room = getRoomById(box.roomId);
+    const containerMeta = getContainerMeta(box.containerType);
     const items = getItemsByBox(box.id);
 
     $('detailBoxCode').textContent = `#${box.code}`;
-    $('detailBoxTitle').textContent = box.name || `${room.name} ${box.code}号箱`;
-    $('detailBoxSub').textContent = `${room.emoji} ${room.name} · 共 ${items.length} 项物品`;
+    $('detailBoxTitle').textContent = box.name || `${room.name} ${containerMeta.label}`;
+    $('detailBoxSub').textContent = `${room.emoji} ${room.name} · ${containerMeta.emoji} ${containerMeta.label} · 共 ${items.length} 项`;
 
     $('detailStatusSegment').innerHTML = STATUS_LIST.map((s) => `
       <button type="button" class="status-seg-btn ${box.status === s.key ? 'active' : ''}" data-set-status="${s.key}" role="radio" aria-checked="${box.status === s.key}">
@@ -821,17 +894,17 @@
       extraEl.classList.add('hidden');
     }
 
-    $('detailItemsCount').textContent = `箱内物品 (${items.length})`;
+    $('detailItemsCount').textContent = `收纳物品 (${items.length})`;
 
     const listEl = $('detailItemsList');
     if (items.length === 0) {
-      listEl.innerHTML = `<div class="empty-state" style="padding:26px 16px;"><p class="empty-state-desc" style="margin:0;">箱子还是空的，在上方输入框里记下装进去的物品吧。</p></div>`;
+      listEl.innerHTML = `<div class="empty-state" style="padding:26px 16px;"><p class="empty-state-desc" style="margin:0;">这里还是空的，在上方输入框里记下放进去的物品吧。</p></div>`;
       return;
     }
 
     listEl.innerHTML = items.map((it) => `
       <div class="detail-item-row ${it.unpacked ? 'is-unpacked' : ''} ${ui.highlightItemId === it.id ? 'highlight-flash' : ''}" data-item-row-id="${escapeHtml(it.id)}">
-        <button type="button" class="check-circle ${it.unpacked ? 'checked' : ''}" data-toggle-unpack="${escapeHtml(it.id)}" aria-label="标记已拆箱">
+        <button type="button" class="check-circle ${it.unpacked ? 'checked' : ''}" data-toggle-unpack="${escapeHtml(it.id)}" aria-label="标记已取出或已拆">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="20 6 9 17 4 12"/>
           </svg>
@@ -849,12 +922,12 @@
     `).join('');
   }
 
-  // Sheet 2: Create / Edit Box
+  // Sheet 2: Create / Edit Storage Container
   function openBoxForm(boxId = null) {
     const isEdit = Boolean(boxId);
     const box = isEdit ? getBoxById(boxId) : null;
 
-    $('boxFormTitle').textContent = isEdit ? `编辑 #${box.code} 号箱` : '新建箱子';
+    $('boxFormTitle').textContent = isEdit ? `编辑 #${box.code}` : '新建收纳位';
     $('boxFormId').value = isEdit ? box.id : '';
     $('boxCodeInput').value = isEdit ? box.code : suggestNextBoxCode();
     $('boxNameInput').value = isEdit ? (box.name || '') : '';
@@ -863,12 +936,13 @@
 
     $('boxInitialItemsField').classList.toggle('hidden', isEdit);
     $('deleteBoxBtn').classList.toggle('hidden', !isEdit);
-    $('boxFormSubmitBtn').textContent = isEdit ? '保存修改' : '创建箱子';
+    $('boxFormSubmitBtn').textContent = isEdit ? '保存修改' : '创建收纳位';
 
     const defaultRoomId = isEdit
       ? box.roomId
       : (ui.selectedRoomId !== 'all' ? ui.selectedRoomId : (state.rooms[0] ? state.rooms[0].id : ''));
     ui.boxFormSelectedRoomId = defaultRoomId;
+    ui.boxFormContainerType = isEdit ? (box.containerType || 'box') : 'box';
     ui.boxFormSelectedTags = isEdit ? [...(box.tags || [])] : [];
 
     renderBoxFormChoices();
@@ -876,6 +950,13 @@
   }
 
   function renderBoxFormChoices() {
+    $('boxContainerTypeChoices').innerHTML = CONTAINER_TYPES.map((c) => `
+      <button type="button" class="choice-pill ${ui.boxFormContainerType === c.id ? 'selected' : ''}" data-pick-container="${escapeHtml(c.id)}">
+        <span>${escapeHtml(c.emoji)}</span>
+        <span>${escapeHtml(c.label)}</span>
+      </button>
+    `).join('');
+
     $('boxRoomChoices').innerHTML = state.rooms.map((r) => `
       <button type="button" class="choice-pill ${ui.boxFormSelectedRoomId === r.id ? 'selected' : ''}" data-pick-room="${escapeHtml(r.id)}">
         <span>${escapeHtml(r.emoji)}</span>
@@ -893,7 +974,7 @@
   // Sheet 3: Quick Add Item
   function openQuickAddItem(prefillName = '') {
     if (state.boxes.length === 0) {
-      showToast('先新建一个箱子再录入物品吧');
+      showToast('先新建一个收纳位再录入物品吧');
       openBoxForm(null);
       return;
     }
@@ -919,10 +1000,11 @@
     const boxes = boxesList || [...state.boxes].sort(compareBoxCode);
     $('quickBoxPills').innerHTML = boxes.map((b) => {
       const room = getRoomById(b.roomId);
+      const containerMeta = getContainerMeta(b.containerType);
       const selected = ui.quickSelectedBoxId === b.id;
       return `
         <button type="button" class="choice-pill ${selected ? 'selected' : ''}" data-quick-pick-box="${escapeHtml(b.id)}">
-          <span>#${escapeHtml(b.code)}</span>
+          <span>${escapeHtml(containerMeta.emoji)} #${escapeHtml(b.code)}</span>
           <span>${escapeHtml(b.name || room.name)}</span>
         </button>
       `;
@@ -932,7 +1014,7 @@
   function submitQuickAdd(keepOpen) {
     const box = getBoxById(ui.quickSelectedBoxId);
     if (!box) {
-      showToast('请先选择目标箱子');
+      showToast('请先选择目标收纳位');
       return;
     }
     const rawName = $('quickItemNameInput').value.trim();
@@ -960,7 +1042,7 @@
     syncBatchAddItems(createdItems);
     renderAll();
 
-    showToast(`已将 ${createdItems.length} 项物品记入 #${box.code} 号箱`);
+    showToast(`已将 ${createdItems.length} 项物品记入 #${box.code}`);
 
     if (keepOpen) {
       $('quickItemNameInput').value = '';
@@ -987,7 +1069,8 @@
     const sortedBoxes = [...state.boxes].sort(compareBoxCode);
     $('editItemBoxSelect').innerHTML = sortedBoxes.map((b) => {
       const r = getRoomById(b.roomId);
-      return `<option value="${escapeHtml(b.id)}" ${b.id === item.boxId ? 'selected' : ''}>#${escapeHtml(b.code)} ${escapeHtml(b.name || r.name)}（${escapeHtml(r.name)}）</option>`;
+      const c = getContainerMeta(b.containerType);
+      return `<option value="${escapeHtml(b.id)}" ${b.id === item.boxId ? 'selected' : ''}>#${escapeHtml(b.code)} ${escapeHtml(b.name || c.label)}（${escapeHtml(r.name)}）</option>`;
     }).join('');
 
     openSheet('itemEditSheet');
@@ -1013,7 +1096,7 @@
           <div class="room-manage-info">
             <span>${escapeHtml(r.emoji)}</span>
             <span>${escapeHtml(r.name)}</span>
-            <span class="room-manage-count">${count} 箱</span>
+            <span class="room-manage-count">${count} 处</span>
           </div>
           ${state.rooms.length > 1 ? `<button type="button" class="room-delete-btn" data-delete-room="${escapeHtml(r.id)}">删除</button>` : ''}
         </div>
@@ -1026,8 +1109,8 @@
     const totalQty = state.items.reduce((sum, it) => sum + (Number(it.qty) || 1), 0);
     const cloudDesc = cloud.status === 'synced' && cloud.code
       ? `数据已实时同步到 Cloudflare D1 云端（同步码：${cloud.code}），同时也支持随时导出离线备份。`
-      : '数据保存在当前手机浏览器本地，建议打包完一个阶段后导出一份备份。';
-    $('backupSummary').textContent = `当前已保存 ${state.boxes.length} 个箱子、${state.items.length} 种物品（共 ${totalQty} 件）、${state.rooms.length} 个房间。${cloudDesc}`;
+      : '数据保存在当前手机浏览器本地，建议定期导出一份备份。';
+    $('backupSummary').textContent = `当前已保存 ${state.boxes.length} 处收纳、${state.items.length} 种物品（共 ${totalQty} 件）、${state.rooms.length} 个区域。${cloudDesc}`;
     $('pasteImportBox').classList.add('hidden');
     $('pasteImportTextarea').value = '';
     openSheet('backupSheet');
@@ -1042,16 +1125,16 @@
   }
 
   function renderSyncSheet() {
-    $('syncSpaceName').textContent = cloud.name || '我的搬家清单';
+    $('syncSpaceName').textContent = cloud.name || 'Stash';
     $('syncCodeDisplay').textContent = cloud.code || '未连接';
     $('syncStatusDesc').textContent = cloud.status === 'synced'
-      ? 'Cloudflare D1 云端已连接，多台手机实时共享同一份装箱清单'
+      ? 'Cloudflare D1 云端已连接，多台手机实时共享同一份物品清单'
       : (cloud.status === 'syncing' ? '正在与云端同步…' : '当前为离线本地模式，网络恢复后可点击「立即同步」');
   }
 
   function getExportPayload() {
     return {
-      app: 'moving-inventory',
+      app: 'stash',
       version: DATA_VERSION,
       exportedAt: new Date().toISOString(),
       rooms: state.rooms,
@@ -1097,15 +1180,16 @@
 
   function buildPlainTextList() {
     const sorted = [...state.boxes].sort(compareBoxCode);
-    const lines = [`📦 ${cloud.name || '搬家装箱清单'}（共 ${sorted.length} 箱，${state.items.length} 项物品）`, ''];
+    const lines = [`📦 ${cloud.name || 'Stash 物品清单'}（共 ${sorted.length} 处收纳，${state.items.length} 项物品）`, ''];
     for (const box of sorted) {
       const room = getRoomById(box.roomId);
+      const containerMeta = getContainerMeta(box.containerType);
       const status = getStatusMeta(box.status).label;
       const tags = (box.tags || [])
         .map((tid) => (TAG_OPTIONS.find((t) => t.id === tid) || {}).short)
         .filter(Boolean);
       const tagStr = tags.length ? ` [${tags.join('/')}]` : '';
-      lines.push(`【#${box.code} ${box.name || room.name}】${room.emoji}${room.name} · ${status}${tagStr}`);
+      lines.push(`【#${box.code} ${box.name || containerMeta.label}】${room.emoji}${room.name} · ${containerMeta.label} · ${status}${tagStr}`);
       if (box.note) lines.push(`  备注：${box.note}`);
       const items = getItemsByBox(box.id);
       if (items.length === 0) {
@@ -1125,10 +1209,11 @@
 
   function buildCsvContent() {
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [['箱号', '箱子名称', '所属房间', '状态', '提醒标签', '箱子备注', '物品名称', '数量', '物品备注', '已拆箱']];
+    const rows = [['编号', '收纳位名称', '容器类型', '所属区域', '状态', '提醒标签', '位置备注', '物品名称', '数量', '物品备注', '已取出/已拆']];
     const sorted = [...state.boxes].sort(compareBoxCode);
     for (const box of sorted) {
       const room = getRoomById(box.roomId);
+      const containerMeta = getContainerMeta(box.containerType);
       const status = getStatusMeta(box.status).label;
       const tags = (box.tags || [])
         .map((tid) => (TAG_OPTIONS.find((t) => t.id === tid) || {}).short)
@@ -1136,10 +1221,10 @@
         .join('/');
       const items = getItemsByBox(box.id);
       if (items.length === 0) {
-        rows.push([box.code, box.name || '', room.name, status, tags, box.note || '', '', '', '', '']);
+        rows.push([box.code, box.name || '', containerMeta.label, room.name, status, tags, box.note || '', '', '', '', '']);
       } else {
         for (const it of items) {
-          rows.push([box.code, box.name || '', room.name, status, tags, box.note || '', it.name, it.qty, it.note || '', it.unpacked ? '是' : '否']);
+          rows.push([box.code, box.name || '', containerMeta.label, room.name, status, tags, box.note || '', it.name, it.qty, it.note || '', it.unpacked ? '是' : '否']);
         }
       }
     }
@@ -1157,10 +1242,11 @@
       const mode = modeInput ? modeInput.value : 'merge';
 
       const incomingRooms = Array.isArray(parsed.rooms) && parsed.rooms.length ? parsed.rooms : DEFAULT_ROOMS;
+      const incomingBoxes = parsed.boxes.map(normalizeBox);
 
       if (mode === 'replace') {
         state.rooms = incomingRooms;
-        state.boxes = parsed.boxes;
+        state.boxes = incomingBoxes;
         state.items = parsed.items;
       } else {
         const roomIds = new Set(state.rooms.map((r) => r.id));
@@ -1171,7 +1257,7 @@
           }
         }
         const boxIds = new Set(state.boxes.map((b) => b.id));
-        for (const b of parsed.boxes) {
+        for (const b of incomingBoxes) {
           if (b && b.id && !boxIds.has(b.id)) {
             state.boxes.push(b);
             boxIds.add(b.id);
@@ -1292,7 +1378,7 @@
       if (e.key === 'Escape' && ui.activeSheet) closeAllSheets();
     });
 
-    // Box Detail interactions
+    // Detail Sheet interactions
     $('detailEditBoxBtn').addEventListener('click', () => {
       if (ui.activeBoxId) openBoxForm(ui.activeBoxId);
     });
@@ -1377,7 +1463,7 @@
         const delta = parseInt(qtyBtn.dataset.itemQtyDelta, 10);
         const nextQty = (Number(it.qty) || 1) + delta;
         if (nextQty <= 0) {
-          if (confirm(`确定从箱子里删除「${it.name}」吗？`)) {
+          if (confirm(`确定删除「${it.name}」吗？`)) {
             state.items = state.items.filter((x) => x.id !== it.id);
             saveState();
             syncDeleteItem(it.id);
@@ -1400,6 +1486,13 @@
     });
 
     // Box Form interactions
+    $('boxContainerTypeChoices').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-container]');
+      if (!btn) return;
+      ui.boxFormContainerType = btn.dataset.pickContainer;
+      renderBoxFormChoices();
+    });
+
     $('boxRoomChoices').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pick-room]');
       if (!btn) return;
@@ -1428,7 +1521,7 @@
       const roomId = ui.boxFormSelectedRoomId || (state.rooms[0] && state.rooms[0].id);
 
       if (!code) {
-        showToast('请填写箱子编号');
+        showToast('请填写位置编号');
         return;
       }
       const now = Date.now();
@@ -1438,6 +1531,7 @@
         if (box) {
           box.code = code;
           box.name = name;
+          box.containerType = ui.boxFormContainerType || 'box';
           box.roomId = roomId;
           box.tags = [...ui.boxFormSelectedTags];
           box.note = note;
@@ -1447,15 +1541,16 @@
           syncUpsertBox(box);
           renderAll();
           openBoxDetail(box.id);
-          showToast(`已保存 #${box.code} 号箱`);
+          showToast(`已保存 #${box.code}`);
         }
       } else {
         const newBox = {
-          id: uid('box'),
+          id: uid('loc'),
           code,
           name,
+          containerType: ui.boxFormContainerType || 'box',
           roomId,
-          status: 'packing',
+          status: 'active',
           tags: [...ui.boxFormSelectedTags],
           note,
           createdAt: now,
@@ -1485,7 +1580,7 @@
         syncUpsertBox(newBox, createdItems);
         renderAll();
         openBoxDetail(newBox.id);
-        showToast(`已创建 #${newBox.code} 号箱`);
+        showToast(`已创建 #${newBox.code}`);
       }
     });
 
@@ -1495,8 +1590,8 @@
       if (!box) return;
       const count = state.items.filter((i) => i.boxId === id).length;
       const msg = count > 0
-        ? `确定删除 #${box.code} 号箱吗？箱内的 ${count} 项物品也会一并删除。`
-        : `确定删除 #${box.code} 号箱吗？`;
+        ? `确定删除 #${box.code} 吗？里面的 ${count} 项物品也会一并删除。`
+        : `确定删除 #${box.code} 吗？`;
       if (!confirm(msg)) return;
 
       state.boxes = state.boxes.filter((b) => b.id !== id);
@@ -1506,7 +1601,7 @@
       syncDeleteBox(id);
       closeAllSheets();
       renderAll();
-      showToast(`已删除 #${box.code} 号箱`);
+      showToast(`已删除 #${box.code}`);
     });
 
     // Quick Add Item interactions
@@ -1566,7 +1661,7 @@
       renderAll();
 
       if (oldBoxId !== newBoxId) {
-        showToast(`已移至 #${targetBox ? targetBox.code : ''} 号箱`);
+        showToast(`已移至 #${targetBox ? targetBox.code : ''}`);
       } else {
         showToast('已保存物品修改');
       }
@@ -1608,7 +1703,7 @@
       const name = $('newRoomNameInput').value.trim();
       if (!name) return;
       if (state.rooms.some((r) => r.name === name)) {
-        showToast('已存在同名房间');
+        showToast('已存在同名区域');
         return;
       }
       state.rooms.push({
@@ -1621,7 +1716,7 @@
       $('newRoomNameInput').value = '';
       renderRoomsSheet();
       renderAll();
-      showToast(`已添加房间「${name}」`);
+      showToast(`已添加区域「${name}」`);
     });
 
     $('roomsManageList').addEventListener('click', (e) => {
@@ -1631,7 +1726,7 @@
       const room = getRoomById(rid);
       const usedCount = state.boxes.filter((b) => b.roomId === rid).length;
       if (usedCount > 0) {
-        showToast(`「${room.name}」下还有 ${usedCount} 个箱子，请先调整箱子所属房间`);
+        showToast(`「${room.name}」下还有 ${usedCount} 处收纳，请先调整归属`);
         return;
       }
       state.rooms = state.rooms.filter((r) => r.id !== rid);
@@ -1640,7 +1735,7 @@
       syncRooms(state.rooms);
       renderRoomsSheet();
       renderAll();
-      showToast(`已删除房间「${room.name}」`);
+      showToast(`已删除区域「${room.name}」`);
     });
 
     // Sync Sheet interactions
@@ -1669,7 +1764,7 @@
       if (!targetCode) return;
       setCloudStatus('syncing');
       try {
-        const data = await apiRequest(`/api/spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
+        const data = await apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
         applyCloudBundle(data);
         setCloudStatus('synced');
         closeAllSheets();
@@ -1685,7 +1780,7 @@
       const newName = $('renameSpaceInput').value.trim();
       if (!newName || !cloud.code) return;
       try {
-        await apiRequest(`/api/spaces/${encodeURIComponent(cloud.code)}`, {
+        await apiRequest(`spaces/${encodeURIComponent(cloud.code)}`, {
           method: 'PATCH',
           body: JSON.stringify({ name: newName })
         });
@@ -1693,20 +1788,20 @@
         saveSpaceMeta();
         renderAll();
         renderSyncSheet();
-        showToast(`清单已改名为「${newName}」`);
+        showToast(`空间已改名为「${newName}」`);
       } catch (err) {
         showToast(err.message || '修改失败');
       }
     });
 
     $('createNewSpaceBtn').addEventListener('click', async () => {
-      if (!confirm('将创建一个全新的空白搬家清单（原清单保留在云端，凭原同步码随时可切回），继续吗？')) return;
+      if (!confirm('将创建一个全新的空白物品空间（原空间保留在云端，凭原同步码随时可切回），继续吗？')) return;
       setCloudStatus('syncing');
       try {
-        const created = await apiRequest('/api/spaces', {
+        const created = await apiRequest('spaces', {
           method: 'POST',
           body: JSON.stringify({
-            name: '新搬家清单',
+            name: '新收纳空间',
             rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
             boxes: [],
             items: [],
@@ -1716,7 +1811,7 @@
         applyCloudBundle(created);
         setCloudStatus('synced');
         closeAllSheets();
-        showToast(`已新建云端清单，同步码 ${cloud.code}`);
+        showToast(`已新建云端空间，同步码 ${cloud.code}`);
       } catch (err) {
         setCloudStatus('offline');
         showToast(err.message || '新建失败');
@@ -1726,7 +1821,7 @@
     // Backup Sheet interactions
     $('exportJsonFileBtn').addEventListener('click', () => {
       const content = JSON.stringify(getExportPayload(), null, 2);
-      downloadFile(`搬家装箱备份_${dateStamp()}.json`, content, 'application/json;charset=utf-8');
+      downloadFile(`stash_backup_${dateStamp()}.json`, content, 'application/json;charset=utf-8');
       showToast('已导出 JSON 备份文件');
     });
 
@@ -1737,7 +1832,7 @@
 
     $('exportCsvBtn').addEventListener('click', () => {
       const csv = buildCsvContent();
-      downloadFile(`搬家装箱清单_${dateStamp()}.csv`, csv, 'text/csv;charset=utf-8');
+      downloadFile(`stash_items_${dateStamp()}.csv`, csv, 'text/csv;charset=utf-8');
       showToast('已导出 CSV 表格');
     });
 
@@ -1785,7 +1880,7 @@
     });
 
     $('clearAllDataBtn').addEventListener('click', () => {
-      if (!confirm('确定清空全部箱子和物品记录吗？建议先导出备份。')) return;
+      if (!confirm('确定清空全部收纳位和物品记录吗？建议先导出备份。')) return;
       state = createEmptyState();
       saveState();
       syncReplaceState();
@@ -1794,7 +1889,6 @@
       showToast('已清空全部数据');
     });
 
-    // Auto-pull when returning to tab/phone screen
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && cloud.code && Date.now() - cloud.lastPullAt > 5000) {
         pullFromCloud(true);
@@ -1808,7 +1902,6 @@
     }
   }
 
-  // Boot
   loadState();
   bindEvents();
   renderAll();

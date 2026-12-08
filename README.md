@@ -1,24 +1,26 @@
-# 搬家装箱记（Cloudflare Workers + D1 云同步版）
+# Stash · 物品收纳与寻物助手
 
-轻量、离线可用、支持多设备/家人实时云同步的手机端搬家物品记录工具（PWA）。
+面向手机单手操作的通用物品管理与寻物 PWA，适用于**日常家庭收纳、换季封存、搬家装箱、书房数码配件与证件管理**等多种场景。
 
-## 架构
+## 核心能力
 
-- **前端（`public/`）**：纯原生 HTML/CSS/JS PWA，手机单手操作优化、秒搜高亮定位、批量录入（支持 `护肤品*2`）、房间筛选、拆箱打卡、JSON/CSV/纯文本导入导出。
-- **后端（`src/worker.js`）**：Cloudflare Workers（Static Assets + `/api/*` REST API）。
-- **数据库（Cloudflare D1）**：`moving-inventory-db`（`migrations/0001_init.sql`），按 6 位同步码隔离空间，支持多台手机通过链接 `?space=XXXXXX` 实时共享同一份搬家清单。
+- **全场景容器管理**：支持收纳箱/纸箱、抽屉、柜子/衣柜、收纳盒/篮、包/行李箱、架子/桌面等容器类型，自由编号（如 `01`、`A2`、`左抽屉`）。
+- **秒搜定位**：输入物品名、位置编号、区域或备注，立即定位到具体位置与区域，一键直达并高亮该物品。
+- **批量速记**：支持顿号/逗号/换行一次录入多项物品，且支持 `备用电池*8` 自动识别数量。
+- **多空间云同步（Cloudflare D1）**：可创建多个独立场景空间（如「家里日常」「2026 搬家」「办公室」），凭 6 位同步码或共享链接与家人/多台手机实时同步。
+- **离线可用 + 多格式备份**：支持 PWA 安装到手机主屏幕，支持 JSON / CSV / 纯文本导出与恢复。
 
-## 本地开发与部署
+## 部署与维护
 
 ```bash
-# 应用 D1 数据库迁移（远程生产库）
-wrangler d1 migrations apply moving-inventory-db --remote
+# 应用远端 D1 迁移
+wrangler d1 migrations apply stash-db --remote
 
-# 部署 Workers + Static Assets
+# 部署 Cloudflare Worker + Static Assets
 wrangler deploy
 ```
 
-## 线上地址
+## 访问地址
 
-- Cloudflare Workers：`https://moving-inventory.jiangshanjc.workers.dev`
-- 健康检查：`https://moving-inventory.jiangshanjc.workers.dev/api/health`
+- 自定义域名（国内直连）：`https://windawk.ccwu.cc/stash/`
+- Cloudflare Workers：`https://stash.jiangshanjc.workers.dev/`

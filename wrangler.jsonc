@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/wrangler@latest/config-schema.json",
-  "name": "moving-inventory",
+  "name": "stash",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-08",
   "observability": {
@@ -17,8 +17,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "moving-inventory-db",
-      "database_id": "c1a50152-0589-4f83-9c97-1856c1a5ef71",
+      "database_name": "stash-db",
+      "database_id": "bd374cc2-5c53-4c57-8b28-794738780765",
       "migrations_dir": "migrations"
     }
   ]

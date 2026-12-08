@@ -1,8 +1,8 @@
 {
-  "name": "搬家装箱记",
-  "short_name": "装箱记",
-  "description": "轻量级手机端搬家物品装箱记录与秒搜工具，离线可用",
-  "start_url": "./index.html",
+  "name": "Stash · 物品收纳与寻物助手",
+  "short_name": "Stash",
+  "description": "随时记录家里的收纳箱、抽屉、柜子与搬家装箱，一秒搜出东西放在哪",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

@@ -547,24 +547,28 @@ button {
   line-height: 1.2;
 }
 
-.status-packing {
-  background: var(--amber-soft);
-  color: #9A5E14;
+.status-active,
+.status-unpacked {
+  background: var(--green-soft);
+  color: var(--green);
 }
 
+.status-stored,
 .status-sealed {
   background: var(--accent-soft);
   color: var(--accent-dark);
 }
 
+.status-moving,
 .status-moved {
   background: var(--blue-soft);
   color: var(--blue);
 }
 
-.status-unpacked {
-  background: var(--green-soft);
-  color: var(--green);
+.status-review,
+.status-packing {
+  background: var(--amber-soft);
+  color: #9A5E14;
 }
 
 .box-card-tags {
@@ -583,6 +587,7 @@ button {
   font-weight: 600;
 }
 
+.mini-tag.tag-frequent,
 .mini-tag.tag-priority {
   background: var(--amber-soft);
   color: #9A5E14;
@@ -593,6 +598,7 @@ button {
   color: #6B3FA0;
 }
 
+.mini-tag.tag-seasonal,
 .mini-tag.tag-care {
   background: var(--blue-soft);
   color: var(--blue);

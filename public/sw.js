@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moving-inventory-v3';
+const CACHE_NAME = 'stash-v1';
 const ASSETS = [
   './',
   './index.html',
@@ -31,8 +31,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // Never cache D1 API requests
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.includes('/api/')) return;
 
   event.respondWith(
     fetch(event.request)

@@ -2,9 +2,9 @@ const DEFAULT_ROOMS = [
   { id: 'room_living', name: '客厅', emoji: '🛋️' },
   { id: 'room_master', name: '主卧', emoji: '🛏️' },
   { id: 'room_second', name: '次卧', emoji: '🪴' },
+  { id: 'room_study', name: '书房', emoji: '💻' },
   { id: 'room_kitchen', name: '厨房', emoji: '🍳' },
   { id: 'room_bath', name: '卫生间', emoji: '🧴' },
-  { id: 'room_study', name: '书房', emoji: '💻' },
   { id: 'room_balcony', name: '阳台', emoji: '🧺' },
   { id: 'room_entry', name: '玄关/储物', emoji: '📦' }
 ];
@@ -68,7 +68,7 @@ async function findSpaceByCode(db, rawCode) {
 
 async function loadSpaceBundle(db, spaceRow) {
   const [boxesRes, itemsRes] = await db.batch([
-    db.prepare('SELECT id, code, name, room_id, status, tags_json, note, created_at, updated_at FROM boxes WHERE space_id = ?').bind(spaceRow.id),
+    db.prepare('SELECT id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at FROM boxes WHERE space_id = ?').bind(spaceRow.id),
     db.prepare('SELECT id, box_id, name, qty, note, unpacked, created_at FROM items WHERE space_id = ?').bind(spaceRow.id)
   ]);
 
@@ -77,8 +77,9 @@ async function loadSpaceBundle(db, spaceRow) {
     id: b.id,
     code: b.code,
     name: b.name || '',
+    containerType: b.container_type || 'box',
     roomId: b.room_id || '',
-    status: b.status || 'packing',
+    status: b.status || 'active',
     tags: safeJsonParse(b.tags_json, []),
     note: b.note || '',
     createdAt: Number(b.created_at) || Date.now(),
@@ -128,14 +129,15 @@ function buildReplaceStatements(db, spaceId, payload, now) {
     validBoxIds.add(bid);
     stmts.push(
       db.prepare(
-        'INSERT INTO boxes (id, space_id, code, name, room_id, status, tags_json, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO boxes (id, space_id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
       ).bind(
         bid,
         spaceId,
         String(b.code || '01').slice(0, 24),
         String(b.name || '').slice(0, 64),
+        String(b.containerType || 'box').slice(0, 24),
         String(b.roomId || ''),
-        String(b.status || 'packing'),
+        String(b.status || 'active'),
         JSON.stringify(Array.isArray(b.tags) ? b.tags : []),
         String(b.note || '').slice(0, 200),
         Number(b.createdAt) || now,
@@ -172,18 +174,16 @@ async function handleApi(request, env) {
   const method = request.method.toUpperCase();
   const db = env.DB;
 
-  // Health check
   if (path === '/api/health' && method === 'GET') {
     await db.prepare('SELECT 1 AS ok').first();
-    return jsonResponse({ ok: true, service: 'moving-inventory', timestamp: Date.now() });
+    return jsonResponse({ ok: true, service: 'stash', timestamp: Date.now() });
   }
 
-  // POST /api/spaces -> create a new cloud space
   if (path === '/api/spaces' && method === 'POST') {
     const body = await readJsonBody(request);
     const now = Date.now();
     const spaceId = crypto.randomUUID();
-    const spaceName = String(body.name || '我的搬家清单').trim().slice(0, 32) || '我的搬家清单';
+    const spaceName = String(body.name || 'Stash').trim().slice(0, 32) || 'Stash';
     const rooms = Array.isArray(body.rooms) && body.rooms.length ? body.rooms : DEFAULT_ROOMS;
     const isSample = body.isSample ? 1 : 0;
 
@@ -214,14 +214,15 @@ async function handleApi(request, env) {
         validBoxIds.add(bid);
         stmts.push(
           db.prepare(
-            'INSERT INTO boxes (id, space_id, code, name, room_id, status, tags_json, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO boxes (id, space_id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
           ).bind(
             bid,
             spaceId,
             String(b.code || '01').slice(0, 24),
             String(b.name || '').slice(0, 64),
+            String(b.containerType || 'box').slice(0, 24),
             String(b.roomId || ''),
-            String(b.status || 'packing'),
+            String(b.status || 'active'),
             JSON.stringify(Array.isArray(b.tags) ? b.tags : []),
             String(b.note || '').slice(0, 200),
             Number(b.createdAt) || now,
@@ -254,7 +255,6 @@ async function handleApi(request, env) {
     return jsonResponse({ ok: true, ...bundle }, 201);
   }
 
-  // Space-scoped routes: /api/spaces/:code/...
   const spaceMatch = path.match(/^\/api\/spaces\/([A-Za-z0-9]+)(?:\/(.*))?$/);
   if (!spaceMatch) {
     return jsonResponse({ ok: false, error: '接口不存在' }, 404);
@@ -264,16 +264,14 @@ async function handleApi(request, env) {
   const subPath = spaceMatch[2] || '';
   const spaceRow = await findSpaceByCode(db, rawCode);
   if (!spaceRow) {
-    return jsonResponse({ ok: false, error: '同步码对应的搬家空间不存在' }, 404);
+    return jsonResponse({ ok: false, error: '同步码对应的收纳空间不存在' }, 404);
   }
 
-  // GET /api/spaces/:code
   if (subPath === '' && method === 'GET') {
     const bundle = await loadSpaceBundle(db, spaceRow);
     return jsonResponse({ ok: true, ...bundle });
   }
 
-  // PATCH /api/spaces/:code (rename space)
   if (subPath === '' && method === 'PATCH') {
     const body = await readJsonBody(request);
     const name = String(body.name || '').trim().slice(0, 32);
@@ -283,7 +281,6 @@ async function handleApi(request, env) {
     return jsonResponse({ ok: true, name, updatedAt: now });
   }
 
-  // PUT /api/spaces/:code/state (full replace: import / clear / load sample)
   if (subPath === 'state' && method === 'PUT') {
     const body = await readJsonBody(request);
     const now = Date.now();
@@ -294,11 +291,10 @@ async function handleApi(request, env) {
     return jsonResponse({ ok: true, ...bundle });
   }
 
-  // PUT /api/spaces/:code/rooms
   if (subPath === 'rooms' && method === 'PUT') {
     const body = await readJsonBody(request);
     if (!Array.isArray(body.rooms) || body.rooms.length === 0) {
-      return jsonResponse({ ok: false, error: '房间列表不能为空' }, 400);
+      return jsonResponse({ ok: false, error: '区域列表不能为空' }, 400);
     }
     const now = Date.now();
     await db
@@ -308,7 +304,6 @@ async function handleApi(request, env) {
     return jsonResponse({ ok: true, updatedAt: now });
   }
 
-  // PUT / DELETE /api/spaces/:code/boxes/:boxId
   const boxMatch = subPath.match(/^boxes\/([^/]+)$/);
   if (boxMatch) {
     const boxId = decodeURIComponent(boxMatch[1]);
@@ -318,11 +313,12 @@ async function handleApi(request, env) {
       const b = await readJsonBody(request);
       const stmts = [
         db.prepare(
-          `INSERT INTO boxes (id, space_id, code, name, room_id, status, tags_json, note, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO boxes (id, space_id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
              code = excluded.code,
              name = excluded.name,
+             container_type = excluded.container_type,
              room_id = excluded.room_id,
              status = excluded.status,
              tags_json = excluded.tags_json,
@@ -334,8 +330,9 @@ async function handleApi(request, env) {
           spaceRow.id,
           String(b.code || '01').slice(0, 24),
           String(b.name || '').slice(0, 64),
+          String(b.containerType || 'box').slice(0, 24),
           String(b.roomId || ''),
-          String(b.status || 'packing'),
+          String(b.status || 'active'),
           JSON.stringify(Array.isArray(b.tags) ? b.tags : []),
           String(b.note || '').slice(0, 200),
           Number(b.createdAt) || now,
@@ -378,7 +375,6 @@ async function handleApi(request, env) {
     }
   }
 
-  // POST /api/spaces/:code/items/batch
   if (subPath === 'items/batch' && method === 'POST') {
     const body = await readJsonBody(request);
     const items = Array.isArray(body.items) ? body.items : [];
@@ -412,7 +408,6 @@ async function handleApi(request, env) {
     return jsonResponse({ ok: true, updatedAt: now });
   }
 
-  // PUT / DELETE /api/spaces/:code/items/:itemId
   const itemMatch = subPath.match(/^items\/([^/]+)$/);
   if (itemMatch) {
     const itemId = decodeURIComponent(itemMatch[1]);
