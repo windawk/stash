@@ -455,11 +455,11 @@
     </div>
   </section>
 
-  <!-- Sheet 7: Cloud Sync & Multi-device Sharing -->
-  <section class="sheet hidden" id="syncSheet" role="dialog" aria-modal="true" aria-labelledby="syncSheetTitle">
+  <!-- Sheet 7: Account, Cloud Sync & Multi-device Sharing -->
+  <section class="sheet sheet-tall hidden" id="syncSheet" role="dialog" aria-modal="true" aria-labelledby="syncSheetTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="syncSheetTitle">☁️ 云同步与多空间切换</h2>
+      <h2 class="sheet-title" id="syncSheetTitle">👤 账号与云端共享</h2>
       <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"/>
@@ -468,36 +468,106 @@
     </div>
 
     <div class="sheet-body form-stack">
+      <!-- Account Card: Logged Out -->
+      <div class="account-card" id="authGuestCard">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">登录账号</button>
+          <button type="button" class="auth-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">注册新账号</button>
+        </div>
+        <p class="account-hint" id="authModeHint">登录已有账号，自动同步该账号在所有设备上的收纳空间。</p>
+        <form class="form-stack-sm" id="authForm">
+          <input type="text" id="authUsernameInput" class="field-input" placeholder="用户名（2~24 位中文/字母/数字）" required maxlength="24" autocomplete="username" />
+          <input type="password" id="authPasswordInput" class="field-input" placeholder="密码（至少 4 位）" required minlength="4" maxlength="64" autocomplete="current-password" />
+          <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">登录并同步</button>
+        </form>
+      </div>
+
+      <!-- Account Card: Logged In -->
+      <div class="account-card account-card-authed hidden" id="authUserCard">
+        <div class="account-user-row">
+          <div class="account-user-info">
+            <div class="account-avatar" id="authUserAvatar">U</div>
+            <div class="account-user-meta">
+              <div class="account-username" id="authUsernameDisplay">用户</div>
+              <div class="account-user-sub">已登录 · 多设备自动同步</div>
+            </div>
+          </div>
+          <div class="account-user-actions">
+            <button type="button" class="mini-pill-btn" id="toggleChangePwdBtn">改密码</button>
+            <button type="button" class="mini-pill-btn mini-pill-danger" id="logoutBtn">退出</button>
+          </div>
+        </div>
+        <form class="form-stack-sm hidden" id="changePwdForm">
+          <input type="password" id="currentPwdInput" class="field-input field-input-sm" placeholder="当前密码" required autocomplete="current-password" />
+          <div class="inline-add-row">
+            <input type="password" id="newPwdInput" class="field-input field-input-sm" placeholder="新密码（至少 4 位）" required minlength="4" maxlength="64" autocomplete="new-password" />
+            <button type="submit" class="btn btn-secondary btn-add-inline">确认</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Current Space & Sharing Card -->
       <div class="sync-card">
         <div class="sync-card-top">
-          <div>
-            <div class="sync-card-title" id="syncSpaceName">Stash</div>
+          <div class="sync-card-head">
+            <div class="sync-card-title-row">
+              <span class="sync-card-title" id="syncSpaceName">Stash</span>
+              <span class="role-badge hidden" id="syncSpaceRoleBadge">我的空间</span>
+            </div>
             <div class="sync-card-desc" id="syncStatusDesc">数据实时存储在 Cloudflare D1 云端数据库</div>
           </div>
-          <button type="button" class="mini-pill-btn" id="manualSyncBtn">🔄 立即同步</button>
+          <button type="button" class="mini-pill-btn" id="manualSyncBtn">🔄 同步</button>
         </div>
 
         <div class="sync-code-box">
           <div>
-            <div class="sync-code-label">6 位同步码</div>
+            <div class="sync-code-label">6 位分享同步码</div>
             <div class="sync-code-val" id="syncCodeDisplay">------</div>
           </div>
-          <button type="button" class="mini-pill-btn" id="copySyncCodeBtn">复制同步码</button>
+          <div class="sync-code-actions">
+            <button type="button" class="mini-pill-btn" id="copySyncCodeBtn">复制</button>
+            <button type="button" class="mini-pill-btn hidden" id="rotateCodeBtn" title="重置同步码，旧链接将失效">重置</button>
+          </div>
         </div>
 
-        <button type="button" class="btn btn-primary btn-block" id="copyShareLinkBtn">🔗 复制共享链接（发给家人或另一台手机）</button>
+        <div class="share-toggle-row hidden" id="shareToggleRow">
+          <div class="share-toggle-text">
+            <div class="share-toggle-title">允许他人通过链接/同步码同步</div>
+            <div class="share-toggle-desc" id="shareToggleDesc">开启后，收到链接或同步码的人可查看和协作编辑</div>
+          </div>
+          <label class="switch-toggle">
+            <input type="checkbox" id="shareEnabledCheckbox" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="share-actions-row">
+          <button type="button" class="btn btn-primary btn-block" id="copyShareLinkBtn">🔗 复制分享链接给别人</button>
+          <button type="button" class="btn btn-secondary hidden" id="nativeShareBtn" aria-label="系统分享">📤 分享</button>
+        </div>
       </div>
 
+      <!-- My Spaces List (Logged In) -->
+      <div class="backup-group hidden" id="mySpacesGroup">
+        <div class="section-row-head">
+          <h3 class="backup-group-title">我的空间与已加入的共享空间</h3>
+          <button type="button" class="mini-link-btn" id="createNewSpaceBtnInline">+ 新建空间</button>
+        </div>
+        <div class="space-list" id="mySpacesList"></div>
+      </div>
+
+      <!-- Join / Switch Space by Code -->
       <div class="backup-group">
-        <h3 class="backup-group-title">切换到其他空间（如搬家清单 / 家人空间）</h3>
+        <h3 class="backup-group-title" id="joinSpaceTitle">加入别人的共享空间 / 按同步码切换</h3>
         <form class="inline-add-row" id="joinSpaceForm">
           <input type="text" id="joinCodeInput" class="field-input" placeholder="输入 6 位同步码（如 K8M3P9）" maxlength="12" autocomplete="off" />
-          <button type="submit" class="btn btn-secondary btn-add-inline">切换</button>
+          <button type="submit" class="btn btn-secondary btn-add-inline" id="joinSpaceSubmitBtn">加入</button>
         </form>
       </div>
 
+      <!-- Space Settings -->
       <div class="backup-group">
-        <h3 class="backup-group-title">空间设置</h3>
+        <h3 class="backup-group-title">当前空间设置</h3>
         <form class="inline-add-row" id="renameSpaceForm">
           <input type="text" id="renameSpaceInput" class="field-input" placeholder="如：家里收纳、2026 搬家、办公室" maxlength="24" autocomplete="off" />
           <button type="submit" class="btn btn-secondary btn-add-inline">改名</button>

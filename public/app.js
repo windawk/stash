@@ -4,6 +4,8 @@
   const STORAGE_KEY = 'stash_inventory_v1';
   const LEGACY_STORAGE_KEY = 'moving_inventory_v1';
   const SPACE_META_KEY = 'stash_space_meta_v1';
+  const AUTH_TOKEN_KEY = 'stash_auth_token_v1';
+  const AUTH_USER_KEY = 'stash_auth_user_v1';
   const DATA_VERSION = 2;
 
   const DEFAULT_ROOMS = [
@@ -68,7 +70,18 @@
     status: 'connecting',
     code: '',
     name: 'Stash',
+    shareEnabled: true,
+    ownerUsername: '',
+    hasOwner: false,
+    isOwner: true,
+    role: 'guest',
     lastPullAt: 0
+  };
+
+  let auth = {
+    token: '',
+    user: null,
+    spaces: []
   };
 
   let ui = {
@@ -84,7 +97,8 @@
     boxFormSelectedRoomId: null,
     boxFormContainerType: 'box',
     boxFormSelectedTags: [],
-    newRoomEmoji: '🛋️'
+    newRoomEmoji: '🛋️',
+    authMode: 'login'
   };
 
   let toastTimer = null;
@@ -239,7 +253,39 @@
     };
   }
 
+  function loadAuthMeta() {
+    try {
+      auth.token = localStorage.getItem(AUTH_TOKEN_KEY) || '';
+      const rawUser = localStorage.getItem(AUTH_USER_KEY);
+      auth.user = rawUser ? JSON.parse(rawUser) : null;
+      if (!auth.token) auth.user = null;
+    } catch {
+      auth.token = '';
+      auth.user = null;
+    }
+  }
+
+  function saveAuthMeta() {
+    try {
+      if (auth.token && auth.user) {
+        localStorage.setItem(AUTH_TOKEN_KEY, auth.token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(auth.user));
+      } else {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
+      }
+    } catch {}
+  }
+
+  function clearAuthMeta() {
+    auth.token = '';
+    auth.user = null;
+    auth.spaces = [];
+    saveAuthMeta();
+  }
+
   function loadSpaceMeta() {
+    loadAuthMeta();
     try {
       const raw = localStorage.getItem(SPACE_META_KEY);
       if (raw) {
@@ -304,12 +350,16 @@
   }
 
   async function apiRequest(subPath, options = {}) {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    };
+    if (auth.token && !headers.Authorization) {
+      headers.Authorization = `Bearer ${auth.token}`;
+    }
     const res = await fetch(apiUrl(subPath), {
       ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options.headers || {})
-      }
+      headers
     });
     const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
     if (!res.ok || !data.ok) {
@@ -329,7 +379,15 @@
   function applyCloudBundle(bundle) {
     cloud.code = bundle.space.code;
     cloud.name = bundle.space.name || 'Stash';
+    cloud.shareEnabled = bundle.space.shareEnabled !== false;
+    cloud.ownerUsername = bundle.space.ownerUsername || '';
+    cloud.hasOwner = Boolean(bundle.space.hasOwner);
+    cloud.isOwner = bundle.space.isOwner !== false;
+    cloud.role = bundle.space.role || 'guest';
     cloud.lastPullAt = Date.now();
+    if (Array.isArray(bundle.spaces)) {
+      auth.spaces = bundle.spaces;
+    }
     saveSpaceMeta();
 
     state.rooms = Array.isArray(bundle.rooms) && bundle.rooms.length ? bundle.rooms : DEFAULT_ROOMS.map((r) => ({ ...r }));
@@ -338,31 +396,87 @@
     state.isSample = Boolean(bundle.space.isSample);
     saveState();
     renderAll();
+    if (ui.activeSheet === 'syncSheet') renderSyncSheet();
+  }
+
+  async function refreshAccountSpaces() {
+    if (!auth.token) return;
+    try {
+      const me = await apiRequest('auth/me', { method: 'GET' });
+      auth.user = me.user;
+      auth.spaces = Array.isArray(me.spaces) ? me.spaces : [];
+      saveAuthMeta();
+      if (ui.activeSheet === 'syncSheet') renderSyncSheet();
+    } catch (err) {
+      if (err.status === 401) {
+        clearAuthMeta();
+        renderCloudBadge();
+        if (ui.activeSheet === 'syncSheet') renderSyncSheet();
+      }
+    }
   }
 
   async function initCloudSync() {
     const params = new URLSearchParams(location.search);
     const urlCode = (params.get('space') || '').trim().toUpperCase();
-    const targetCode = urlCode || cloud.code;
 
     setCloudStatus('syncing');
     try {
-      if (targetCode) {
+      if (auth.token) {
         try {
-          const data = await apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
+          const me = await apiRequest('auth/me', { method: 'GET' });
+          auth.user = me.user;
+          auth.spaces = Array.isArray(me.spaces) ? me.spaces : [];
+          saveAuthMeta();
+        } catch (err) {
+          if (err.status === 401) {
+            clearAuthMeta();
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      if (urlCode) {
+        try {
+          const data = auth.user
+            ? await apiRequest(`spaces/${encodeURIComponent(urlCode)}/join`, { method: 'POST', body: '{}' })
+            : await apiRequest(`spaces/${encodeURIComponent(urlCode)}`, { method: 'GET' });
+          const prevCode = cloud.code;
           applyCloudBundle(data);
           setCloudStatus('synced');
-          if (urlCode && urlCode !== cloud.code) {
-            showToast(`已连接到云端空间「${cloud.name}」`);
+          if (history.replaceState) {
+            history.replaceState(null, '', location.pathname);
+          }
+          if (urlCode !== prevCode) {
+            showToast(auth.user ? `已加入并同步共享空间「${cloud.name}」` : `已连接到共享空间「${cloud.name}」`);
           }
           return;
         } catch (err) {
-          if (err.status !== 404 || urlCode) {
-            if (urlCode && err.status === 404) {
-              showToast(`同步码 ${urlCode} 不存在，继续使用当前数据`);
-            } else {
-              throw err;
-            }
+          if (err.status === 404 || err.status === 403) {
+            showToast(err.message || `无法访问同步码 ${urlCode}`);
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      const preferredCode = cloud.code || (auth.spaces.length > 0 ? auth.spaces[0].code : '');
+      if (preferredCode) {
+        try {
+          const data = await apiRequest(`spaces/${encodeURIComponent(preferredCode)}`, { method: 'GET' });
+          applyCloudBundle(data);
+          setCloudStatus('synced');
+          return;
+        } catch (err) {
+          if (err.status !== 404 && err.status !== 403) {
+            throw err;
+          }
+          if (auth.spaces.length > 0 && auth.spaces[0].code !== preferredCode) {
+            const fallback = await apiRequest(`spaces/${encodeURIComponent(auth.spaces[0].code)}`, { method: 'GET' });
+            applyCloudBundle(fallback);
+            setCloudStatus('synced');
+            return;
           }
         }
       }
@@ -370,7 +484,7 @@
       const created = await apiRequest('spaces', {
         method: 'POST',
         body: JSON.stringify({
-          name: 'Stash',
+          name: auth.user ? `${auth.user.username} 的收纳` : 'Stash',
           rooms: state.rooms,
           boxes: state.boxes,
           items: state.items,
@@ -389,7 +503,10 @@
     if (!cloud.code) return initCloudSync();
     if (!silent) setCloudStatus('syncing');
     try {
-      const data = await apiRequest(`spaces/${encodeURIComponent(cloud.code)}`, { method: 'GET' });
+      const [data] = await Promise.all([
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}`, { method: 'GET' }),
+        auth.token ? refreshAccountSpaces() : Promise.resolve()
+      ]);
       applyCloudBundle(data);
       setCloudStatus('synced');
       if (!silent) showToast('已从云端同步最新数据');
@@ -544,13 +661,13 @@
 
     pill.classList.remove('is-offline', 'is-syncing');
     if (cloud.status === 'synced' && cloud.code) {
-      textEl.textContent = `☁️ ${cloud.code}`;
+      textEl.textContent = auth.user ? `👤 ${auth.user.username}` : `☁️ ${cloud.code}`;
     } else if (cloud.status === 'syncing' || cloud.status === 'connecting') {
       pill.classList.add('is-syncing');
       textEl.textContent = '☁️ 同步中…';
     } else {
       pill.classList.add('is-offline');
-      textEl.textContent = '📱 本地';
+      textEl.textContent = auth.user ? `👤 ${auth.user.username}` : '📱 本地';
     }
   }
 
@@ -1116,20 +1233,112 @@
     openSheet('backupSheet');
   }
 
-  // Sheet 7: Cloud Sync Sheet
+  // Sheet 7: Account, Cloud Sync & Sharing Sheet
   function openSyncSheet() {
-    renderSyncSheet();
     $('joinCodeInput').value = '';
     $('renameSpaceInput').value = cloud.name || '';
+    $('authPasswordInput').value = '';
+    $('changePwdForm').classList.add('hidden');
+    $('currentPwdInput').value = '';
+    $('newPwdInput').value = '';
+    renderSyncSheet();
     openSheet('syncSheet');
+    if (auth.token) {
+      refreshAccountSpaces();
+    }
+  }
+
+  function renderAuthModeUI() {
+    const isReg = ui.authMode === 'register';
+    $('authTabLogin').classList.toggle('active', !isReg);
+    $('authTabLogin').setAttribute('aria-selected', String(!isReg));
+    $('authTabRegister').classList.toggle('active', isReg);
+    $('authTabRegister').setAttribute('aria-selected', String(isReg));
+    $('authModeHint').textContent = isReg
+      ? '注册后自动绑定当前收纳数据，在任意手机登录即可查到自己的全部空间。'
+      : '输入用户名和密码，立即同步你账号下的所有收纳空间。';
+    $('authSubmitBtn').textContent = isReg ? '注册并绑定当前数据' : '登录并同步';
+    $('authPasswordInput').setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
   }
 
   function renderSyncSheet() {
+    const isLoggedIn = Boolean(auth.user);
+    $('authGuestCard').classList.toggle('hidden', isLoggedIn);
+    $('authUserCard').classList.toggle('hidden', !isLoggedIn);
+
+    if (isLoggedIn) {
+      const uname = auth.user.username || 'U';
+      $('authUserAvatar').textContent = uname.slice(0, 1).toUpperCase();
+      $('authUsernameDisplay').textContent = uname;
+    } else {
+      renderAuthModeUI();
+    }
+
     $('syncSpaceName').textContent = cloud.name || 'Stash';
     $('syncCodeDisplay').textContent = cloud.code || '未连接';
     $('syncStatusDesc').textContent = cloud.status === 'synced'
-      ? 'Cloudflare D1 云端已连接，多台手机实时共享同一份物品清单'
-      : (cloud.status === 'syncing' ? '正在与云端同步…' : '当前为离线本地模式，网络恢复后可点击「立即同步」');
+      ? (cloud.shareEnabled ? '云端实时同步 · 可通过链接或同步码分享给他人' : '云端实时同步 · 仅自己账号可访问（已关闭对外共享）')
+      : (cloud.status === 'syncing' ? '正在与云端同步…' : '当前为离线本地模式，网络恢复后可点击「同步」');
+
+    const roleBadge = $('syncSpaceRoleBadge');
+    if (cloud.hasOwner) {
+      roleBadge.classList.remove('hidden');
+      if (cloud.isOwner) {
+        roleBadge.textContent = '我的空间';
+        roleBadge.classList.remove('is-shared');
+      } else {
+        roleBadge.textContent = cloud.ownerUsername ? `来自 @${cloud.ownerUsername}` : '他人共享';
+        roleBadge.classList.add('is-shared');
+      }
+    } else {
+      roleBadge.classList.add('hidden');
+    }
+
+    const canManageShare = Boolean(cloud.code && cloud.isOwner);
+    $('shareToggleRow').classList.toggle('hidden', !canManageShare);
+    $('rotateCodeBtn').classList.toggle('hidden', !canManageShare);
+    if (canManageShare) {
+      $('shareEnabledCheckbox').checked = cloud.shareEnabled;
+      $('shareToggleDesc').textContent = cloud.shareEnabled
+        ? '开启后，收到链接或同步码的人可查看和协作编辑'
+        : '已关闭对外共享，仅你登录账号的设备可访问';
+    }
+
+    $('nativeShareBtn').classList.toggle('hidden', typeof navigator.share !== 'function');
+
+    const mySpacesGroup = $('mySpacesGroup');
+    mySpacesGroup.classList.toggle('hidden', !isLoggedIn);
+    $('createNewSpaceBtn').classList.toggle('hidden', isLoggedIn);
+
+    if (isLoggedIn) {
+      const listEl = $('mySpacesList');
+      if (!auth.spaces || auth.spaces.length === 0) {
+        listEl.innerHTML = `<div class="account-hint">暂无绑定的空间，点击上方「+ 新建空间」开始。</div>`;
+      } else {
+        listEl.innerHTML = auth.spaces.map((sp) => {
+          const isCurrent = sp.code === cloud.code;
+          const isOwner = sp.role === 'owner';
+          const roleText = isOwner ? '我的' : `协作 · @${sp.ownerUsername || '他人'}`;
+          return `
+            <div class="space-row ${isCurrent ? 'is-current' : ''}" data-switch-space="${escapeHtml(sp.code)}">
+              <div class="space-row-main">
+                <div class="space-row-top">
+                  <span class="space-row-name">${escapeHtml(sp.name)}</span>
+                  <span class="space-row-code">${escapeHtml(sp.code)}</span>
+                </div>
+                <div class="space-row-meta">${escapeHtml(roleText)} · ${sp.boxCount} 处收纳 / ${sp.itemCount} 项物品${!sp.shareEnabled ? ' · 🔒私密' : ''}</div>
+              </div>
+              <div class="space-row-actions">
+                ${isCurrent ? '<span class="space-current-tag">当前</span>' : ''}
+                ${!isOwner ? `<button type="button" class="room-delete-btn" data-leave-space="${escapeHtml(sp.code)}">退出</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    $('joinSpaceSubmitBtn').textContent = isLoggedIn ? '加入' : '切换';
   }
 
   function getExportPayload() {
@@ -1738,7 +1947,112 @@
       showToast(`已删除区域「${room.name}」`);
     });
 
-    // Sync Sheet interactions
+    // Account & Sync Sheet interactions
+    document.querySelectorAll('[data-auth-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.authMode = btn.dataset.authMode === 'register' ? 'register' : 'login';
+        renderAuthModeUI();
+      });
+    });
+
+    $('authForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = $('authUsernameInput').value.trim();
+      const password = $('authPasswordInput').value;
+      if (!username || !password) return;
+
+      const submitBtn = $('authSubmitBtn');
+      submitBtn.disabled = true;
+      setCloudStatus('syncing');
+      try {
+        let data;
+        if (ui.authMode === 'register') {
+          data = await apiRequest('auth/register', {
+            method: 'POST',
+            body: JSON.stringify({
+              username,
+              password,
+              claimSpaceCode: cloud.code || '',
+              initialSpace: {
+                name: `${username} 的收纳`,
+                rooms: state.rooms,
+                boxes: state.boxes,
+                items: state.items,
+                isSample: state.isSample
+              }
+            })
+          });
+        } else {
+          data = await apiRequest('auth/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              username,
+              password,
+              attachSpaceCode: (!state.isSample && cloud.code && !cloud.hasOwner) ? cloud.code : ''
+            })
+          });
+        }
+
+        auth.token = data.token;
+        auth.user = data.user;
+        auth.spaces = Array.isArray(data.spaces) ? data.spaces : [];
+        saveAuthMeta();
+        if (data.activeBundle) {
+          applyCloudBundle(data.activeBundle);
+        }
+        setCloudStatus('synced');
+        $('authUsernameInput').value = '';
+        $('authPasswordInput').value = '';
+        $('renameSpaceInput').value = cloud.name || '';
+        renderSyncSheet();
+        showToast(ui.authMode === 'register'
+          ? `欢迎 ${auth.user.username}，账号已注册并同步`
+          : `欢迎回来，${auth.user.username}`);
+      } catch (err) {
+        setCloudStatus(cloud.code ? 'synced' : 'offline');
+        showToast(err.message || '操作失败');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', async () => {
+      if (!confirm('确定退出当前账号吗？退出后数据仍安全保存在云端，随时可重新登录。')) return;
+      try {
+        await apiRequest('auth/logout', { method: 'POST', body: '{}' });
+      } catch {}
+      clearAuthMeta();
+      renderCloudBadge();
+      renderSyncSheet();
+      showToast('已退出登录');
+    });
+
+    $('toggleChangePwdBtn').addEventListener('click', () => {
+      $('changePwdForm').classList.toggle('hidden');
+      if (!$('changePwdForm').classList.contains('hidden')) {
+        $('currentPwdInput').focus();
+      }
+    });
+
+    $('changePwdForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const currentPassword = $('currentPwdInput').value;
+      const newPassword = $('newPwdInput').value;
+      if (!currentPassword || !newPassword) return;
+      try {
+        await apiRequest('auth/password', {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword })
+        });
+        $('currentPwdInput').value = '';
+        $('newPwdInput').value = '';
+        $('changePwdForm').classList.add('hidden');
+        showToast('密码已更新');
+      } catch (err) {
+        showToast(err.message || '修改密码失败');
+      }
+    });
+
     $('manualSyncBtn').addEventListener('click', () => pullFromCloud(false));
 
     $('copySyncCodeBtn').addEventListener('click', () => {
@@ -1749,13 +2063,111 @@
       copyToClipboard(cloud.code, `已复制同步码 ${cloud.code}`);
     });
 
+    $('rotateCodeBtn').addEventListener('click', async () => {
+      if (!cloud.code) return;
+      if (!confirm('重置后将生成新的 6 位同步码，旧的分享链接会立即失效，确定继续吗？')) return;
+      try {
+        const res = await apiRequest(`spaces/${encodeURIComponent(cloud.code)}/share`, {
+          method: 'PATCH',
+          body: JSON.stringify({ rotateCode: true })
+        });
+        cloud.code = res.code;
+        if (Array.isArray(res.spaces)) auth.spaces = res.spaces;
+        saveSpaceMeta();
+        renderCloudBadge();
+        renderSyncSheet();
+        showToast(`已生成新同步码：${cloud.code}`);
+      } catch (err) {
+        showToast(err.message || '重置失败');
+      }
+    });
+
+    $('shareEnabledCheckbox').addEventListener('change', async (e) => {
+      if (!cloud.code) return;
+      const shareEnabled = Boolean(e.target.checked);
+      try {
+        const res = await apiRequest(`spaces/${encodeURIComponent(cloud.code)}/share`, {
+          method: 'PATCH',
+          body: JSON.stringify({ shareEnabled })
+        });
+        cloud.shareEnabled = Boolean(res.shareEnabled);
+        if (Array.isArray(res.spaces)) auth.spaces = res.spaces;
+        renderSyncSheet();
+        showToast(cloud.shareEnabled ? '已开启对外共享' : '已关闭对外共享，仅自己账号可访问');
+      } catch (err) {
+        e.target.checked = cloud.shareEnabled;
+        showToast(err.message || '设置失败');
+      }
+    });
+
+    function getShareUrl() {
+      return `${location.origin}${location.pathname}?space=${encodeURIComponent(cloud.code)}`;
+    }
+
     $('copyShareLinkBtn').addEventListener('click', () => {
       if (!cloud.code) {
         showToast('尚未连接云端空间');
         return;
       }
-      const shareUrl = `${location.origin}${location.pathname}?space=${encodeURIComponent(cloud.code)}`;
-      copyToClipboard(shareUrl, '已复制共享链接，发给家人打开即可实时同步');
+      if (!cloud.shareEnabled) {
+        showToast('当前已关闭对外共享，请先打开上方开关再分享给他人');
+        return;
+      }
+      copyToClipboard(getShareUrl(), '已复制分享链接，发给家人或朋友即可实时同步');
+    });
+
+    $('nativeShareBtn').addEventListener('click', async () => {
+      if (!cloud.code || typeof navigator.share !== 'function') return;
+      if (!cloud.shareEnabled) {
+        showToast('当前已关闭对外共享，请先打开上方开关');
+        return;
+      }
+      try {
+        await navigator.share({
+          title: `Stash · ${cloud.name}`,
+          text: `邀请你同步查看收纳空间「${cloud.name}」（同步码：${cloud.code}）`,
+          url: getShareUrl()
+        });
+      } catch {}
+    });
+
+    $('mySpacesList').addEventListener('click', async (e) => {
+      const leaveBtn = e.target.closest('[data-leave-space]');
+      if (leaveBtn) {
+        e.stopPropagation();
+        const code = leaveBtn.dataset.leaveSpace;
+        if (!confirm(`确定退出共享空间 ${code} 吗？不会删除拥有者的数据。`)) return;
+        try {
+          const res = await apiRequest(`spaces/${encodeURIComponent(code)}/leave`, { method: 'POST', body: '{}' });
+          auth.spaces = Array.isArray(res.spaces) ? res.spaces : [];
+          if (cloud.code === code && auth.spaces.length > 0) {
+            const next = await apiRequest(`spaces/${encodeURIComponent(auth.spaces[0].code)}`, { method: 'GET' });
+            applyCloudBundle(next);
+          }
+          renderSyncSheet();
+          showToast('已退出该共享空间');
+        } catch (err) {
+          showToast(err.message || '退出失败');
+        }
+        return;
+      }
+
+      const row = e.target.closest('[data-switch-space]');
+      if (!row) return;
+      const targetCode = row.dataset.switchSpace;
+      if (!targetCode || targetCode === cloud.code) return;
+      setCloudStatus('syncing');
+      try {
+        const data = await apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
+        applyCloudBundle(data);
+        setCloudStatus('synced');
+        $('renameSpaceInput').value = cloud.name || '';
+        closeAllSheets();
+        showToast(`已切换到「${cloud.name}」`);
+      } catch (err) {
+        setCloudStatus(cloud.code ? 'synced' : 'offline');
+        showToast(err.message || '切换失败');
+      }
     });
 
     $('joinSpaceForm').addEventListener('submit', async (e) => {
@@ -1764,11 +2176,17 @@
       if (!targetCode) return;
       setCloudStatus('syncing');
       try {
-        const data = await apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
+        const data = auth.user
+          ? await apiRequest(`spaces/${encodeURIComponent(targetCode)}/join`, { method: 'POST', body: '{}' })
+          : await apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'GET' });
         applyCloudBundle(data);
         setCloudStatus('synced');
+        $('joinCodeInput').value = '';
+        $('renameSpaceInput').value = cloud.name || '';
         closeAllSheets();
-        showToast(`已切换到空间「${cloud.name}」(${cloud.code})`);
+        showToast(auth.user
+          ? `已加入并切换到「${cloud.name}」(${cloud.code})`
+          : `已切换到空间「${cloud.name}」(${cloud.code})`);
       } catch (err) {
         setCloudStatus(cloud.code ? 'synced' : 'offline');
         showToast(err.message || '未找到该同步码');
@@ -1780,11 +2198,12 @@
       const newName = $('renameSpaceInput').value.trim();
       if (!newName || !cloud.code) return;
       try {
-        await apiRequest(`spaces/${encodeURIComponent(cloud.code)}`, {
+        const res = await apiRequest(`spaces/${encodeURIComponent(cloud.code)}`, {
           method: 'PATCH',
           body: JSON.stringify({ name: newName })
         });
         cloud.name = newName;
+        if (Array.isArray(res.spaces)) auth.spaces = res.spaces;
         saveSpaceMeta();
         renderAll();
         renderSyncSheet();
@@ -1794,8 +2213,8 @@
       }
     });
 
-    $('createNewSpaceBtn').addEventListener('click', async () => {
-      if (!confirm('将创建一个全新的空白物品空间（原空间保留在云端，凭原同步码随时可切回），继续吗？')) return;
+    async function handleCreateNewSpace() {
+      if (!confirm('将创建一个全新的空白物品空间（原空间保留在云端，随时可切回），继续吗？')) return;
       setCloudStatus('syncing');
       try {
         const created = await apiRequest('spaces', {
@@ -1810,13 +2229,17 @@
         });
         applyCloudBundle(created);
         setCloudStatus('synced');
+        $('renameSpaceInput').value = cloud.name || '';
         closeAllSheets();
         showToast(`已新建云端空间，同步码 ${cloud.code}`);
       } catch (err) {
         setCloudStatus('offline');
         showToast(err.message || '新建失败');
       }
-    });
+    }
+
+    $('createNewSpaceBtn').addEventListener('click', handleCreateNewSpace);
+    $('createNewSpaceBtnInline').addEventListener('click', handleCreateNewSpace);
 
     // Backup Sheet interactions
     $('exportJsonFileBtn').addEventListener('click', () => {
