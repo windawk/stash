@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>cc.ccwu.stash</groupId>
+        <artifactId>stash-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../../../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>stash-core-service</artifactId>
+    <name>stash-core-service</name>
+    <description>Core domain services, repositories, DO-to-Model converters, and authorization policies</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>cc.ccwu.stash</groupId>
+            <artifactId>stash-core-model</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>cc.ccwu.stash</groupId>
+            <artifactId>stash-common-dal</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>cc.ccwu.stash</groupId>
+            <artifactId>stash-common-util</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-json</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+    </dependencies>
+</project>

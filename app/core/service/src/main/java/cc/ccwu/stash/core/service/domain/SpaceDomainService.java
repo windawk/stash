@@ -1,0 +1,296 @@
+package cc.ccwu.stash.core.service.domain;
+
+import cc.ccwu.stash.common.util.error.ErrorCodeEnum;
+import cc.ccwu.stash.common.util.exception.BizException;
+import cc.ccwu.stash.common.util.text.ShareCodeGenerator;
+import cc.ccwu.stash.common.util.text.TextNormalizer;
+import cc.ccwu.stash.core.model.BoxModel;
+import cc.ccwu.stash.core.model.ItemModel;
+import cc.ccwu.stash.core.model.RoomModel;
+import cc.ccwu.stash.core.model.SpaceBundleModel;
+import cc.ccwu.stash.core.model.SpaceMemberModel;
+import cc.ccwu.stash.core.model.SpaceModel;
+import cc.ccwu.stash.core.model.SpaceSummaryModel;
+import cc.ccwu.stash.core.model.enums.SpaceRoleEnum;
+import cc.ccwu.stash.core.service.repository.SpaceRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 核心领域服务：只面向 Domain Model（BO）与 Repository，不感知 HTTP/DTO/DO。
+ */
+@Service
+public class SpaceDomainService {
+
+    private final SpaceRepository spaceRepository;
+
+    public SpaceDomainService(SpaceRepository spaceRepository) {
+        this.spaceRepository = spaceRepository;
+    }
+
+    public List<SpaceSummaryModel> listUserSpaces(String userId) {
+        return spaceRepository.findSummariesByUserId(userId);
+    }
+
+    public SpaceModel findByRawCode(String rawCode) {
+        String code = ShareCodeGenerator.normalizeAndValidate(rawCode);
+        return code == null ? null : spaceRepository.findByCode(code);
+    }
+
+    public SpaceMemberModel findMembership(String userId, String spaceId) {
+        return spaceRepository.findMembership(userId, spaceId);
+    }
+
+    public SpaceAccessContext requireAccessibleSpace(String rawCode, String userId) {
+        SpaceModel space = findByRawCode(rawCode);
+        if (space == null) {
+            throw new BizException(ErrorCodeEnum.NOT_FOUND, "同步码对应的收纳空间不存在");
+        }
+        SpaceMemberModel membership = userId != null ? spaceRepository.findMembership(userId, space.getId()) : null;
+        if (!space.canAccess(userId, membership)) {
+            throw new BizException(ErrorCodeEnum.FORBIDDEN, "该空间已关闭对外共享，请登录对应账号后访问");
+        }
+        return new SpaceAccessContext(space, membership);
+    }
+
+    public void addMemberIfAbsent(String userId, String spaceId, SpaceRoleEnum role, long now) {
+        SpaceMemberModel member = new SpaceMemberModel();
+        member.setUserId(userId);
+        member.setSpaceId(spaceId);
+        member.setRole(role);
+        member.setJoinedAt(now);
+        spaceRepository.saveMembershipIfAbsent(member);
+    }
+
+    public void claimOwnership(String spaceId, String userId, long now) {
+        spaceRepository.updateOwner(spaceId, userId, now);
+        addMemberIfAbsent(userId, spaceId, SpaceRoleEnum.OWNER, now);
+    }
+
+    @Transactional
+    public SpaceModel createSpace(String name,
+                                  List<RoomModel> rooms,
+                                  List<BoxModel> boxes,
+                                  List<ItemModel> items,
+                                  boolean isSample,
+                                  String ownerUserId,
+                                  long now) {
+        String spaceId = UUID.randomUUID().toString();
+        String shareCode = allocateUniqueShareCode();
+        String spaceName = TextNormalizer.truncate(
+                TextNormalizer.isBlank(name) ? "Stash" : name.trim(), 32
+        );
+        if (spaceName.isEmpty()) {
+            spaceName = "Stash";
+        }
+        List<RoomModel> finalRooms = (rooms != null && !rooms.isEmpty()) ? rooms : RoomModel.DEFAULT_ROOMS;
+
+        SpaceModel space = new SpaceModel();
+        space.setId(spaceId);
+        space.setCode(shareCode);
+        space.setName(spaceName);
+        space.setRooms(finalRooms);
+        space.setSample(isSample);
+        space.setOwnerUserId(ownerUserId);
+        space.setShareEnabled(true);
+        space.setVersion(0L);
+        space.setCreatedAt(now);
+        space.setUpdatedAt(now);
+        spaceRepository.createSpace(space);
+
+        if (!TextNormalizer.isBlank(ownerUserId)) {
+            addMemberIfAbsent(ownerUserId, spaceId, SpaceRoleEnum.OWNER, now);
+        }
+        if (boxes != null && !boxes.isEmpty()) {
+            insertBoxesAndItems(spaceId, boxes, items, now);
+        }
+        return spaceRepository.findByCode(shareCode);
+    }
+
+    public SpaceBundleModel loadBundle(SpaceModel space, String viewerUserId, SpaceMemberModel membership) {
+        SpaceBundleModel bundle = new SpaceBundleModel();
+        bundle.setSpace(space);
+        bundle.setViewerUserId(viewerUserId);
+        bundle.setMembership(membership);
+        bundle.setRooms(space.getRooms() != null && !space.getRooms().isEmpty() ? space.getRooms() : RoomModel.DEFAULT_ROOMS);
+        bundle.setBoxes(spaceRepository.findBoxesBySpaceId(space.getId()));
+        bundle.setItems(spaceRepository.findItemsBySpaceId(space.getId()));
+        return bundle;
+    }
+
+    @Transactional
+    public SpaceModel replaceState(SpaceModel space,
+                                   List<RoomModel> rooms,
+                                   List<BoxModel> boxes,
+                                   List<ItemModel> items,
+                                   boolean isSample,
+                                   Long expectedVersion,
+                                   long now) {
+        List<RoomModel> finalRooms = (rooms != null && !rooms.isEmpty()) ? rooms : RoomModel.DEFAULT_ROOMS;
+        boolean updated = spaceRepository.updateStateWithVersion(
+                space.getId(), finalRooms, isSample, now, expectedVersion
+        );
+        if (!updated) {
+            throw new BizException(ErrorCodeEnum.VERSION_CONFLICT);
+        }
+        spaceRepository.deleteItemsBySpaceId(space.getId());
+        spaceRepository.deleteBoxesBySpaceId(space.getId());
+        insertBoxesAndItems(space.getId(), boxes, items, now);
+        return spaceRepository.findByCode(space.getCode());
+    }
+
+    @Transactional
+    public void upsertBoxWithInitialItems(String spaceId, BoxModel box, List<ItemModel> initialItems, long now) {
+        BoxModel normalized = normalizeBox(spaceId, box, now);
+        BoxModel existing = spaceRepository.findBoxById(normalized.getId());
+        if (existing == null) {
+            spaceRepository.insertBox(normalized);
+        } else if (spaceId.equals(existing.getSpaceId())) {
+            spaceRepository.updateBox(normalized);
+        } else {
+            throw new BizException(ErrorCodeEnum.FORBIDDEN, "容器不属于当前空间");
+        }
+
+        if (initialItems != null) {
+            for (ItemModel item : initialItems) {
+                if (item == null || TextNormalizer.isBlank(item.getId()) || TextNormalizer.isBlank(item.getName())) {
+                    continue;
+                }
+                item.setBoxId(normalized.getId());
+                upsertItemChecked(spaceId, item, now);
+            }
+        }
+        spaceRepository.touchSpace(spaceId, true, now);
+    }
+
+    @Transactional
+    public void deleteBox(String spaceId, String boxId, long now) {
+        spaceRepository.deleteItemsBySpaceAndBoxId(spaceId, boxId);
+        spaceRepository.deleteBoxBySpaceAndId(spaceId, boxId);
+        spaceRepository.touchSpace(spaceId, false, now);
+    }
+
+    @Transactional
+    public void batchUpsertItems(String spaceId, List<ItemModel> items, long now) {
+        Set<String> touchedBoxes = new HashSet<>();
+        if (items != null) {
+            for (ItemModel item : items) {
+                if (item == null || TextNormalizer.isBlank(item.getId())
+                        || TextNormalizer.isBlank(item.getBoxId())
+                        || TextNormalizer.isBlank(item.getName())) {
+                    continue;
+                }
+                upsertItemChecked(spaceId, item, now);
+                touchedBoxes.add(item.getBoxId());
+            }
+        }
+        for (String boxId : touchedBoxes) {
+            spaceRepository.touchBox(spaceId, boxId, now);
+        }
+        spaceRepository.touchSpace(spaceId, true, now);
+    }
+
+    @Transactional
+    public void upsertItem(String spaceId, ItemModel item, long now) {
+        if (item == null || TextNormalizer.isBlank(item.getBoxId()) || TextNormalizer.isBlank(item.getName())) {
+            throw new BizException(ErrorCodeEnum.PARAM_INVALID, "物品缺少 boxId 或 name");
+        }
+        upsertItemChecked(spaceId, item, now);
+        spaceRepository.touchBox(spaceId, item.getBoxId(), now);
+        spaceRepository.touchSpace(spaceId, true, now);
+    }
+
+    @Transactional
+    public void deleteItem(String spaceId, String itemId, long now) {
+        spaceRepository.deleteItemBySpaceAndId(spaceId, itemId);
+        spaceRepository.touchSpace(spaceId, false, now);
+    }
+
+    public String allocateUniqueShareCode() {
+        for (int attempt = 0; attempt < 8; attempt++) {
+            String candidate = ShareCodeGenerator.generate(6);
+            if (!spaceRepository.existsByCode(candidate)) {
+                return candidate;
+            }
+        }
+        return ShareCodeGenerator.generate(8);
+    }
+
+    private void insertBoxesAndItems(String spaceId, List<BoxModel> boxes, List<ItemModel> items, long now) {
+        Set<String> validBoxIds = new HashSet<>();
+        if (boxes != null) {
+            for (BoxModel box : boxes) {
+                if (box == null || TextNormalizer.isBlank(box.getId())) {
+                    continue;
+                }
+                BoxModel normalized = normalizeBox(spaceId, box, now);
+                validBoxIds.add(normalized.getId());
+                spaceRepository.insertBox(normalized);
+            }
+        }
+        if (items != null) {
+            for (ItemModel item : items) {
+                if (item == null || TextNormalizer.isBlank(item.getId())
+                        || item.getBoxId() == null || !validBoxIds.contains(item.getBoxId())
+                        || TextNormalizer.isBlank(item.getName())) {
+                    continue;
+                }
+                spaceRepository.insertItem(normalizeItem(spaceId, item, now));
+            }
+        }
+    }
+
+    private void upsertItemChecked(String spaceId, ItemModel item, long now) {
+        BoxModel targetBox = spaceRepository.findBoxById(item.getBoxId());
+        if (targetBox == null || !spaceId.equals(targetBox.getSpaceId())) {
+            throw new BizException(ErrorCodeEnum.FORBIDDEN, "目标容器不存在或不属于当前空间");
+        }
+        ItemModel normalized = normalizeItem(spaceId, item, now);
+        ItemModel existing = spaceRepository.findItemById(normalized.getId());
+        if (existing == null) {
+            spaceRepository.insertItem(normalized);
+        } else if (spaceId.equals(existing.getSpaceId())) {
+            spaceRepository.updateItem(normalized);
+        } else {
+            throw new BizException(ErrorCodeEnum.FORBIDDEN, "物品不属于当前空间");
+        }
+    }
+
+    private BoxModel normalizeBox(String spaceId, BoxModel raw, long now) {
+        BoxModel box = new BoxModel();
+        box.setId(raw.getId());
+        box.setSpaceId(spaceId);
+        box.setCode(TextNormalizer.truncate(TextNormalizer.isBlank(raw.getCode()) ? "01" : raw.getCode(), 24));
+        box.setName(TextNormalizer.truncate(raw.getName() != null ? raw.getName() : "", 64));
+        box.setContainerType(TextNormalizer.truncate(TextNormalizer.isBlank(raw.getContainerType()) ? "box" : raw.getContainerType(), 24));
+        box.setRoomId(raw.getRoomId() != null ? raw.getRoomId() : "");
+        box.setStatus(TextNormalizer.isBlank(raw.getStatus()) ? "active" : raw.getStatus());
+        box.setTags(raw.getTags() != null ? raw.getTags() : Collections.emptyList());
+        box.setNote(TextNormalizer.truncate(raw.getNote() != null ? raw.getNote() : "", 200));
+        box.setCreatedAt(raw.getCreatedAt() > 0 ? raw.getCreatedAt() : now);
+        box.setUpdatedAt(raw.getUpdatedAt() > 0 ? raw.getUpdatedAt() : now);
+        return box;
+    }
+
+    private ItemModel normalizeItem(String spaceId, ItemModel raw, long now) {
+        ItemModel item = new ItemModel();
+        item.setId(raw.getId());
+        item.setSpaceId(spaceId);
+        item.setBoxId(raw.getBoxId());
+        item.setName(TextNormalizer.truncate(raw.getName(), 120));
+        item.setQty(Math.max(1, Math.min(9999, raw.getQty() > 0 ? raw.getQty() : 1)));
+        item.setNote(TextNormalizer.truncate(raw.getNote() != null ? raw.getNote() : "", 200));
+        item.setUnpacked(raw.isUnpacked());
+        item.setCreatedAt(raw.getCreatedAt() > 0 ? raw.getCreatedAt() : now);
+        return item;
+    }
+
+    public record SpaceAccessContext(SpaceModel space, SpaceMemberModel membership) {
+    }
+}

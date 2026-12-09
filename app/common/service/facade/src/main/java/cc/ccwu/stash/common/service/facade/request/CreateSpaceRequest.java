@@ -1,0 +1,57 @@
+package cc.ccwu.stash.common.service.facade.request;
+
+import cc.ccwu.stash.common.service.facade.dto.BoxDTO;
+import cc.ccwu.stash.common.service.facade.dto.ItemDTO;
+import cc.ccwu.stash.common.service.facade.dto.RoomDTO;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+
+public class CreateSpaceRequest {
+    private String name;
+    private List<RoomDTO> rooms;
+    private List<BoxDTO> boxes;
+    private List<ItemDTO> items;
+    @JsonProperty("isSample")
+    private Boolean sample;
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public List<RoomDTO> getRooms() {
+        return rooms;
+    }
+
+    public void setRooms(List<RoomDTO> rooms) {
+        this.rooms = rooms;
+    }
+
+    public List<BoxDTO> getBoxes() {
+        return boxes;
+    }
+
+    public void setBoxes(List<BoxDTO> boxes) {
+        this.boxes = boxes;
+    }
+
+    public List<ItemDTO> getItems() {
+        return items;
+    }
+
+    public void setItems(List<ItemDTO> items) {
+        this.items = items;
+    }
+
+    public Boolean getSample() {
+        return sample;
+    }
+
+    public void setSample(Boolean sample) {
+        this.sample = sample;
+    }
+}

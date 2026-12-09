@@ -1,2 +1,7 @@
-.wrangler/
 .DS_Store
+.env
+*.log
+target/
+**/target/
+.idea/
+*.iml

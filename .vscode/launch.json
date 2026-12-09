@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Debug Stash Bootstrap (Local Spring Boot)",
+      "request": "launch",
+      "mainClass": "cc.ccwu.stash.bootstrap.StashBootstrapApplication",
+      "projectName": "cc.ccwu.stash-stash-bootstrap",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "STASH_PUBLIC_DIR": "${workspaceFolder}/public",
+        "SPRING_DATASOURCE_URL": "jdbc:mysql://127.0.0.1:3306/stash?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false",
+        "SPRING_DATASOURCE_USERNAME": "stash",
+        "SPRING_DATASOURCE_PASSWORD": "stash_dev_pass",
+        "SPRING_DATA_REDIS_HOST": "127.0.0.1",
+        "SPRING_DATA_REDIS_PORT": "6379"
+      }
+    },
+    {
+      "type": "java",
+      "name": "Attach to Stash Bootstrap (Remote JDWP :5005)",
+      "request": "attach",
+      "hostName": "127.0.0.1",
+      "port": 5005,
+      "projectName": "cc.ccwu.stash-stash-bootstrap"
+    }
+  ]
+}

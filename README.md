@@ -1,26 +1,58 @@
 # Stash · 物品收纳与寻物助手
 
-面向手机单手操作的通用物品管理与寻物 PWA，适用于**日常家庭收纳、换季封存、搬家装箱、书房数码配件与证件管理**等多种场景。
+面向手机单手操作的物品收纳与寻物 PWA，后端采用 **Spring Boot 3 + MyBatis + MySQL 8 + Redis**，工程目录 1:1 对标**蚂蚁 SOFA 多模块分层规范**。
 
-## 核心能力
+## 工程结构（SOFA 标准多模块）
 
-- **全场景容器管理**：支持收纳箱/纸箱、抽屉、柜子/衣柜、收纳盒/篮、包/行李箱、架子/桌面等容器类型，自由编号（如 `01`、`A2`、`左抽屉`）。
-- **秒搜定位**：输入物品名、位置编号、区域或备注，立即定位到具体位置与区域，一键直达并高亮该物品。
-- **批量速记**：支持顿号/逗号/换行一次录入多项物品，且支持 `备用电池*8` 自动识别数量。
-- **多空间云同步（Cloudflare D1）**：可创建多个独立场景空间（如「家里日常」「2026 搬家」「办公室」），凭 6 位同步码或共享链接与家人/多台手机实时同步。
-- **离线可用 + 多格式备份**：支持 PWA 安装到手机主屏幕，支持 JSON / CSV / 纯文本导出与恢复。
-
-## 部署与维护
-
-```bash
-# 应用远端 D1 迁移
-wrangler d1 migrations apply stash-db --remote
-
-# 部署 Cloudflare Pages + Functions + D1
-wrangler pages deploy --branch main
+```text
+stash/
+├── pom.xml                               # Maven 父工程
+├── Dockerfile                            # 多阶段镜像构建
+├── docker-compose.yml                    # MySQL + Redis + stash-app + 可选 cloudflared 隧道
+├── public/                               # 移动端 PWA 前端静态资源
+└── app/
+    ├── common/
+    │   ├── util/                         # stash-common-util：错误码、BizException、PBKDF2、工具类
+    │   ├── dal/                          # stash-common-dal：DO、DAO 接口、sqlmap XML、Flyway SQL
+    │   └── service/
+    │       └── facade/                   # stash-common-service-facade：Facade 接口、强类型 Request/Result/DTO
+    ├── core/
+    │   ├── model/                        # stash-core-model：纯领域模型（BO）与领域枚举
+    │   └── service/                      # stash-core-service：Repository、DO↔Model Converter、DomainService
+    ├── biz/
+    │   ├── shared/                       # stash-biz-shared：ServiceTemplate、Redis SessionManager、IdempotencyManager
+    │   └── service-impl/                 # stash-biz-service-impl：FacadeImpl 业务编排与 Model↔DTO Converter
+    ├── web/                              # stash-web：Controller（仅依赖 Facade）、TraceId Filter、全局异常处理
+    └── bootstrap/                        # stash-bootstrap：唯一启动装配类、application.yml、i18n 与集成测试
 ```
 
-## 访问地址
+### 核心工程实践
+- **严格对象分层与单向依赖**：`DO (common-dal)` ↔ `Model/BO (core-model)` ↔ `DTO/Result (common-service-facade)`，全程零 `Map` 透传，`web` 层不感知 `dal` 与 `service-impl`。
+- **ServiceTemplate + 摘要日志**：`STASH_HTTP_DIGEST` 与 `STASH_SERVICE_DIGEST` 统一采集 `traceId`、动作、错误码与耗时。
+- **MyBatis 手写可控 SQL + Flyway**：`V1__init_stash_schema.sql` 自动建表，统一 UTC 毫秒时间戳，兼容 MySQL 8 与 OceanBase。
+- **乐观锁 + 幂等防重 + 防越权**：`spaces.version` 防并发覆盖（`409 STASH_4091`），写接口支持 `Idempotency-Key` 防重，全链路校验空间归属与容器越权。
+- **国际化错误码**：根据 `Accept-Language` 返回中/英双语提示（`messages_zh.properties` / `messages_en.properties`）。
 
-- 自定义域名（国内免梯子直连）：`https://windawk.ccwu.cc/stash/`
-- Cloudflare Pages 源站：`https://windawk-stash.pages.dev/`
+---
+
+## 本地开发与断点调试
+
+```bash
+# 运行全部 9 个模块编译与集成测试（H2 MySQL 模式，免外部依赖）
+JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home mvn test
+
+# 打包可执行 JAR（产出 app/bootstrap/target/stash-bootstrap-1.0.0-SNAPSHOT.jar）
+JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home mvn -DskipTests package
+```
+
+在 Antigravity IDE 中直接按 `F5` 选择 **`Debug Stash Bootstrap (Local Spring Boot)`** 即可启动并在任意层打断点调试（需先启动本地 MySQL 和可选 Redis），访问 `http://127.0.0.1:8080`。
+
+---
+
+## 阿里云部署（Docker Compose + Cloudflare Tunnel）
+
+```bash
+cp .env.example .env
+# 编辑 .env 设置 MySQL 密码及 CLOUDFLARED_TOKEN（隧道目标指向 http://stash-app:8080）
+docker compose --profile tunnel up -d --build
+```

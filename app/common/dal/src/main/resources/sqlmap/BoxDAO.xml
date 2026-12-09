@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ccwu.stash.common.dal.daointerface.BoxDAO">
+
+    <select id="selectBySpaceId" resultType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
+        SELECT id, space_id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at
+        FROM boxes
+        WHERE space_id = #{spaceId}
+    </select>
+
+    <select id="selectById" resultType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
+        SELECT id, space_id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at
+        FROM boxes
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
+        INSERT INTO boxes (id, space_id, code, name, container_type, room_id, status, tags_json, note, created_at, updated_at)
+        VALUES (#{id}, #{spaceId}, #{code}, #{name}, #{containerType}, #{roomId}, #{status}, #{tagsJson}, #{note}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateByIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
+        UPDATE boxes
+        SET code = #{code},
+            name = #{name},
+            container_type = #{containerType},
+            room_id = #{roomId},
+            status = #{status},
+            tags_json = #{tagsJson},
+            note = #{note},
+            updated_at = #{updatedAt}
+        WHERE id = #{id} AND space_id = #{spaceId}
+    </update>
+
+    <update id="touchBox">
+        UPDATE boxes
+        SET updated_at = #{updatedAt}
+        WHERE space_id = #{spaceId} AND id = #{id}
+    </update>
+
+    <delete id="deleteBySpaceId">
+        DELETE FROM boxes WHERE space_id = #{spaceId}
+    </delete>
+
+    <delete id="deleteBySpaceAndId">
+        DELETE FROM boxes WHERE space_id = #{spaceId} AND id = #{id}
+    </delete>
+
+</mapper>

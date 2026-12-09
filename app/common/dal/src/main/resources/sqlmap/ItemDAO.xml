@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ccwu.stash.common.dal.daointerface.ItemDAO">
+
+    <select id="selectBySpaceId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        SELECT id, space_id, box_id, name, qty, note, unpacked, created_at
+        FROM items
+        WHERE space_id = #{spaceId}
+    </select>
+
+    <select id="selectById" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        SELECT id, space_id, box_id, name, qty, note, unpacked, created_at
+        FROM items
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        INSERT INTO items (id, space_id, box_id, name, qty, note, unpacked, created_at)
+        VALUES (#{id}, #{spaceId}, #{boxId}, #{name}, #{qty}, #{note}, #{unpacked}, #{createdAt})
+    </insert>
+
+    <update id="updateByIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        UPDATE items
+        SET box_id = #{boxId},
+            name = #{name},
+            qty = #{qty},
+            note = #{note},
+            unpacked = #{unpacked}
+        WHERE id = #{id} AND space_id = #{spaceId}
+    </update>
+
+    <delete id="deleteBySpaceId">
+        DELETE FROM items WHERE space_id = #{spaceId}
+    </delete>
+
+    <delete id="deleteBySpaceAndBoxId">
+        DELETE FROM items WHERE space_id = #{spaceId} AND box_id = #{boxId}
+    </delete>
+
+    <delete id="deleteBySpaceAndId">
+        DELETE FROM items WHERE space_id = #{spaceId} AND id = #{id}
+    </delete>
+
+</mapper>

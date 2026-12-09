@@ -1,0 +1,263 @@
+package cc.ccwu.stash.bootstrap;
+
+import cc.ccwu.stash.common.util.security.PasswordHasher;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(classes = StashBootstrapApplication.class)
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class StashApiIntegrationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void healthEndpointReturnsOkAndTraceHeader() throws Exception {
+        mockMvc.perform(get("/api/health").header("X-Trace-Id", "trace-sofa-001"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Trace-Id", "trace-sofa-001"))
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.service").value("stash-java"));
+    }
+
+    @Test
+    void passwordHasherProducesCompatiblePbkdf2Format() {
+        String encoded = PasswordHasher.hash("secret1234");
+        assertThat(encoded).startsWith("pbkdf2$100000$");
+        assertThat(encoded.split("\\$")).hasSize(4);
+        assertThat(PasswordHasher.verify("secret1234", encoded)).isTrue();
+        assertThat(PasswordHasher.verify("wrongpass", encoded)).isFalse();
+    }
+
+    @Test
+    void fullAuthSpaceBoxItemOptimisticLockAndSecurityFlow() throws Exception {
+        // 1. Register user A
+        MvcResult regA = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "alice_sofa",
+                                "password", "pass1234"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.user.username").value("alice_sofa"))
+                .andExpect(jsonPath("$.spaces.length()").value(1))
+                .andExpect(jsonPath("$.activeBundle.space.isOwner").value(true))
+                .andReturn();
+
+        JsonNode regAJson = objectMapper.readTree(regA.getResponse().getContentAsString());
+        String tokenA = regAJson.get("token").asText();
+        String spaceCode = regAJson.get("activeBundle").get("space").get("code").asText();
+
+        // Duplicate username -> 409 + English i18n
+        mockMvc.perform(post("/api/auth/register")
+                        .header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "ALICE_SOFA",
+                                "password", "pass1234"
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.ok").value(false))
+                .andExpect(jsonPath("$.code").value("STASH_4090"))
+                .andExpect(jsonPath("$.error").value("Username already exists, please choose another or sign in"));
+
+        // 2. Rename space & upsert box with initial items
+        mockMvc.perform(patch("/api/spaces/" + spaceCode)
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "杭州新家"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("杭州新家"));
+
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/boxes/box_01")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "code", "A01",
+                                "name", "数码配件箱",
+                                "containerType", "box",
+                                "roomId", "room_study",
+                                "status", "active",
+                                "tags", List.of("frequent"),
+                                "initialItems", List.of(Map.of(
+                                        "id", "item_01",
+                                        "name", "Type-C 数据线",
+                                        "qty", 3
+                                ))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+
+        // 3. Batch upsert items
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/batch")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(Map.of(
+                                        "id", "item_02",
+                                        "boxId", "box_01",
+                                        "name", "充电宝",
+                                        "qty", 1
+                                ))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+
+        MvcResult spaceGet = mockMvc.perform(get("/api/spaces/" + spaceCode)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.boxes.length()").value(1))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andReturn();
+
+        long currentVersion = objectMapper.readTree(spaceGet.getResponse().getContentAsString())
+                .get("space").get("version").asLong();
+
+        // 4. Optimistic locking check: stale version -> 409 STASH_4091
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/state")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", currentVersion - 1,
+                                "boxes", List.of(),
+                                "items", List.of()
+                        ))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STASH_4091"));
+
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/state")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", currentVersion,
+                                "boxes", List.of(Map.of("id", "box_01", "code", "A01", "name", "数码箱")),
+                                "items", List.of(Map.of("id", "item_01", "boxId", "box_01", "name", "充电器", "qty", 2))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.space.version").value(currentVersion + 1))
+                .andExpect(jsonPath("$.items.length()").value(1));
+
+        // 5. Register user B and verify anti-IDOR & sharing controls
+        MvcResult regB = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "bob_sofa",
+                                "password", "pass5678"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode regBJson = objectMapper.readTree(regB.getResponse().getContentAsString());
+        String tokenB = regBJson.get("token").asText();
+        String spaceCodeB = regBJson.get("activeBundle").get("space").get("code").asText();
+
+        // Cross-space box injection -> 403
+        mockMvc.perform(put("/api/spaces/" + spaceCodeB + "/items/evil_item")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "boxId", "box_01",
+                                "name", "越权物品",
+                                "qty", 1
+                        ))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STASH_4030"));
+
+        // Non-owner share update -> 403
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/share")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("shareEnabled", false))))
+                .andExpect(status().isForbidden());
+
+        // Owner disables sharing -> Bob gets 403
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/share")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("shareEnabled", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shareEnabled").value(false));
+
+        mockMvc.perform(get("/api/spaces/" + spaceCode)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isForbidden());
+
+        // Re-enable -> Bob joins -> leaves
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/share")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("shareEnabled", true))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/join")
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.space.role").value("editor"));
+
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/leave")
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+
+        // 6. Delete item/box, change password, logout, re-login
+        mockMvc.perform(delete("/api/spaces/" + spaceCode + "/items/item_01")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/spaces/" + spaceCode + "/boxes/box_01")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/password")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "currentPassword", "pass1234",
+                                "newPassword", "newpass999"
+                        ))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/auth/me")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "alice_sofa",
+                                "password", "newpass999"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+    }
+}
