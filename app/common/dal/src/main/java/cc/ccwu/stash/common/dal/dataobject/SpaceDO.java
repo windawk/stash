@@ -5,6 +5,7 @@ public class SpaceDO {
     private String code;
     private String name;
     private String roomsJson;
+    private String containerTypesJson;
     private int isSample;
     private String ownerUserId;
     private String ownerUsername;
@@ -43,6 +44,14 @@ public class SpaceDO {
 
     public void setRoomsJson(String roomsJson) {
         this.roomsJson = roomsJson;
+    }
+
+    public String getContainerTypesJson() {
+        return containerTypesJson;
+    }
+
+    public void setContainerTypesJson(String containerTypesJson) {
+        this.containerTypesJson = containerTypesJson;
     }
 
     public int getIsSample() {

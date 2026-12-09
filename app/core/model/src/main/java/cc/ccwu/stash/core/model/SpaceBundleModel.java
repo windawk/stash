@@ -7,6 +7,7 @@ public class SpaceBundleModel {
     private SpaceMemberModel membership;
     private String viewerUserId;
     private List<RoomModel> rooms;
+    private List<ContainerTypeModel> containerTypes;
     private List<BoxModel> boxes;
     private List<ItemModel> items;
 
@@ -40,6 +41,14 @@ public class SpaceBundleModel {
 
     public void setRooms(List<RoomModel> rooms) {
         this.rooms = rooms;
+    }
+
+    public List<ContainerTypeModel> getContainerTypes() {
+        return containerTypes;
+    }
+
+    public void setContainerTypes(List<ContainerTypeModel> containerTypes) {
+        this.containerTypes = containerTypes;
     }
 
     public List<BoxModel> getBoxes() {

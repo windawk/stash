@@ -2,6 +2,7 @@ package cc.ccwu.stash.common.service.facade.api;
 
 import cc.ccwu.stash.common.service.facade.dto.AuthUserDTO;
 import cc.ccwu.stash.common.service.facade.dto.BoxDTO;
+import cc.ccwu.stash.common.service.facade.dto.ContainerTypeDTO;
 import cc.ccwu.stash.common.service.facade.dto.ItemDTO;
 import cc.ccwu.stash.common.service.facade.dto.RoomDTO;
 import cc.ccwu.stash.common.service.facade.request.CreateSpaceRequest;
@@ -32,6 +33,8 @@ public interface SpaceFacade {
     SpaceBundleResult replaceState(String code, StateSyncRequest request, AuthUserDTO authUser);
 
     MutationResult updateRooms(String code, List<RoomDTO> rooms, AuthUserDTO authUser);
+
+    MutationResult updateContainerTypes(String code, List<ContainerTypeDTO> containerTypes, AuthUserDTO authUser);
 
     MutationResult upsertBox(String code, String boxId, BoxDTO request, AuthUserDTO authUser);
 

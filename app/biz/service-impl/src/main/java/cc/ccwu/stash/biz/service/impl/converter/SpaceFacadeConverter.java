@@ -1,6 +1,7 @@
 package cc.ccwu.stash.biz.service.impl.converter;
 
 import cc.ccwu.stash.common.service.facade.dto.BoxDTO;
+import cc.ccwu.stash.common.service.facade.dto.ContainerTypeDTO;
 import cc.ccwu.stash.common.service.facade.dto.ItemDTO;
 import cc.ccwu.stash.common.service.facade.dto.RoomDTO;
 import cc.ccwu.stash.common.service.facade.dto.SpaceBundleDTO;
@@ -8,6 +9,7 @@ import cc.ccwu.stash.common.service.facade.dto.SpaceDetailDTO;
 import cc.ccwu.stash.common.service.facade.dto.SpaceSummaryDTO;
 import cc.ccwu.stash.common.service.facade.result.SpaceBundleResult;
 import cc.ccwu.stash.core.model.BoxModel;
+import cc.ccwu.stash.core.model.ContainerTypeModel;
 import cc.ccwu.stash.core.model.ItemModel;
 import cc.ccwu.stash.core.model.RoomModel;
 import cc.ccwu.stash.core.model.SpaceBundleModel;
@@ -34,6 +36,20 @@ public final class SpaceFacadeConverter {
             return Collections.emptyList();
         }
         return models.stream().map(m -> new RoomDTO(m.getId(), m.getName(), m.getEmoji())).toList();
+    }
+
+    public static List<ContainerTypeModel> toContainerTypeModels(List<ContainerTypeDTO> dtos) {
+        if (dtos == null) {
+            return null;
+        }
+        return dtos.stream().map(d -> new ContainerTypeModel(d.getId(), d.getLabel(), d.getEmoji())).toList();
+    }
+
+    public static List<ContainerTypeDTO> toContainerTypeDTOs(List<ContainerTypeModel> models) {
+        if (models == null) {
+            return Collections.emptyList();
+        }
+        return models.stream().map(m -> new ContainerTypeDTO(m.getId(), m.getLabel(), m.getEmoji())).toList();
     }
 
     public static BoxModel toBoxModel(String boxId, BoxDTO dto) {
@@ -152,6 +168,7 @@ public final class SpaceFacadeConverter {
         SpaceBundleDTO dto = new SpaceBundleDTO();
         dto.setSpace(toDetailDTO(bundle));
         dto.setRooms(toRoomDTOs(bundle.getRooms()));
+        dto.setContainerTypes(toContainerTypeDTOs(bundle.getContainerTypes()));
         dto.setBoxes(bundle.getBoxes().stream().map(SpaceFacadeConverter::toBoxDTO).toList());
         dto.setItems(bundle.getItems().stream().map(SpaceFacadeConverter::toItemDTO).toList());
         return dto;
@@ -161,6 +178,7 @@ public final class SpaceFacadeConverter {
         SpaceBundleResult result = new SpaceBundleResult();
         result.setSpace(toDetailDTO(bundle));
         result.setRooms(toRoomDTOs(bundle.getRooms()));
+        result.setContainerTypes(toContainerTypeDTOs(bundle.getContainerTypes()));
         result.setBoxes(bundle.getBoxes().stream().map(SpaceFacadeConverter::toBoxDTO).toList());
         result.setItems(bundle.getItems().stream().map(SpaceFacadeConverter::toItemDTO).toList());
         if (spaces != null) {

@@ -7,7 +7,10 @@ public class RoomModel {
     private String name;
     private String emoji;
 
+    public static final String FREE_ROOM_ID = "room_free";
+
     public static final List<RoomModel> DEFAULT_ROOMS = List.of(
+            new RoomModel(FREE_ROOM_ID, "自由区域", "🧭"),
             new RoomModel("room_living", "客厅", "🛋️"),
             new RoomModel("room_master", "主卧", "🛏️"),
             new RoomModel("room_second", "次卧", "🪴"),

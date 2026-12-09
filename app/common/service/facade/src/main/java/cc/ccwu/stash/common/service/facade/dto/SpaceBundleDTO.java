@@ -5,6 +5,7 @@ import java.util.List;
 public class SpaceBundleDTO {
     private SpaceDetailDTO space;
     private List<RoomDTO> rooms;
+    private List<ContainerTypeDTO> containerTypes;
     private List<BoxDTO> boxes;
     private List<ItemDTO> items;
 
@@ -22,6 +23,14 @@ public class SpaceBundleDTO {
 
     public void setRooms(List<RoomDTO> rooms) {
         this.rooms = rooms;
+    }
+
+    public List<ContainerTypeDTO> getContainerTypes() {
+        return containerTypes;
+    }
+
+    public void setContainerTypes(List<ContainerTypeDTO> containerTypes) {
+        this.containerTypes = containerTypes;
     }
 
     public List<BoxDTO> getBoxes() {

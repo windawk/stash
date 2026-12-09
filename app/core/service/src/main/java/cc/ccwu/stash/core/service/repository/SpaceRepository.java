@@ -8,6 +8,7 @@ import cc.ccwu.stash.common.dal.dataobject.BoxDO;
 import cc.ccwu.stash.common.dal.dataobject.ItemDO;
 import cc.ccwu.stash.common.dal.dataobject.UserSpaceSummaryDO;
 import cc.ccwu.stash.core.model.BoxModel;
+import cc.ccwu.stash.core.model.ContainerTypeModel;
 import cc.ccwu.stash.core.model.ItemModel;
 import cc.ccwu.stash.core.model.RoomModel;
 import cc.ccwu.stash.core.model.SpaceMemberModel;
@@ -72,13 +73,23 @@ public class SpaceRepository {
         spaceDAO.updateRooms(spaceId, converter.serializeRooms(rooms), updatedAt);
     }
 
+    public void updateContainerTypes(String spaceId, List<ContainerTypeModel> types, long updatedAt) {
+        spaceDAO.updateContainerTypes(spaceId, converter.serializeContainerTypes(types), updatedAt);
+    }
+
     public boolean updateStateWithVersion(String spaceId,
                                           List<RoomModel> rooms,
+                                          List<ContainerTypeModel> containerTypes,
                                           boolean isSample,
                                           long updatedAt,
                                           Long expectedVersion) {
         int rows = spaceDAO.updateStateWithVersion(
-                spaceId, converter.serializeRooms(rooms), isSample ? 1 : 0, updatedAt, expectedVersion
+                spaceId,
+                converter.serializeRooms(rooms),
+                converter.serializeContainerTypes(containerTypes),
+                isSample ? 1 : 0,
+                updatedAt,
+                expectedVersion
         );
         return rows > 0;
     }

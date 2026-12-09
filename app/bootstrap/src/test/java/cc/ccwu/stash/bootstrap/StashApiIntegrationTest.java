@@ -56,6 +56,13 @@ class StashApiIntegrationTest {
 
     @Test
     void fullAuthSpaceBoxItemOptimisticLockAndSecurityFlow() throws Exception {
+        // 0. Unauthenticated space access must be rejected with 401 STASH_4010
+        mockMvc.perform(post("/api/spaces")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "未登录空间"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("STASH_4010"));
+
         // 1. Register user A
         MvcResult regA = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -68,11 +75,35 @@ class StashApiIntegrationTest {
                 .andExpect(jsonPath("$.user.username").value("alice_sofa"))
                 .andExpect(jsonPath("$.spaces.length()").value(1))
                 .andExpect(jsonPath("$.activeBundle.space.isOwner").value(true))
+                .andExpect(jsonPath("$.activeBundle.rooms[?(@.id == 'room_free')].name").value(org.hamcrest.Matchers.hasItem("自由区域")))
+                .andExpect(jsonPath("$.activeBundle.containerTypes[?(@.id == 'backpack')].label").value(org.hamcrest.Matchers.hasItem("书包")))
+                .andExpect(jsonPath("$.activeBundle.containerTypes[?(@.id == 'suitcase')].label").value(org.hamcrest.Matchers.hasItem("行李箱")))
                 .andReturn();
 
         JsonNode regAJson = objectMapper.readTree(regA.getResponse().getContentAsString());
         String tokenA = regAJson.get("token").asText();
         String spaceCode = regAJson.get("activeBundle").get("space").get("code").asText();
+
+        // Unauthenticated GET of an existing space must also return 401
+        mockMvc.perform(get("/api/spaces/" + spaceCode))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("STASH_4010"));
+
+        // Custom container types update & persistence
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/container-types")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "containerTypes", List.of(
+                                        Map.of("id", "box", "label", "收纳箱", "emoji", "📦"),
+                                        Map.of("id", "backpack", "label", "书包", "emoji", "🎒"),
+                                        Map.of("id", "suitcase", "label", "行李箱", "emoji", "🧳"),
+                                        Map.of("id", "ctype_drybox", "label", "防潮箱", "emoji", "📷")
+                                )
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.updatedAt").isNumber());
 
         // Duplicate username -> 409 + English i18n
         mockMvc.perform(post("/api/auth/register")
@@ -100,11 +131,12 @@ class StashApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "code", "A01",
-                                "name", "数码配件箱",
-                                "containerType", "box",
-                                "roomId", "room_study",
+                                "name", "",
+                                "containerType", "ctype_drybox",
+                                "roomId", "room_free",
+                                "note", "书桌下方右侧",
                                 "status", "active",
-                                "tags", List.of("frequent"),
+                                "tags", List.of(),
                                 "initialItems", List.of(Map.of(
                                         "id", "item_01",
                                         "name", "Type-C 数据线",
@@ -133,6 +165,10 @@ class StashApiIntegrationTest {
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.boxes.length()").value(1))
+                .andExpect(jsonPath("$.boxes[0].roomId").value("room_free"))
+                .andExpect(jsonPath("$.boxes[0].containerType").value("ctype_drybox"))
+                .andExpect(jsonPath("$.boxes[0].note").value("书桌下方右侧"))
+                .andExpect(jsonPath("$.containerTypes[?(@.id == 'ctype_drybox')].label").value(org.hamcrest.Matchers.hasItem("防潮箱")))
                 .andExpect(jsonPath("$.items.length()").value(2))
                 .andReturn();
 

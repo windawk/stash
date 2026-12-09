@@ -28,8 +28,13 @@ public interface SpaceDAO {
 
     int updateRooms(@Param("id") String id, @Param("roomsJson") String roomsJson, @Param("updatedAt") long updatedAt);
 
+    int updateContainerTypes(@Param("id") String id,
+                             @Param("containerTypesJson") String containerTypesJson,
+                             @Param("updatedAt") long updatedAt);
+
     int updateStateWithVersion(@Param("id") String id,
                                @Param("roomsJson") String roomsJson,
+                               @Param("containerTypesJson") String containerTypesJson,
                                @Param("isSample") int isSample,
                                @Param("updatedAt") long updatedAt,
                                @Param("expectedVersion") Long expectedVersion);

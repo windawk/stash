@@ -11,6 +11,7 @@ import cc.ccwu.stash.common.service.facade.request.CreateSpaceRequest;
 import cc.ccwu.stash.common.service.facade.request.RenameSpaceRequest;
 import cc.ccwu.stash.common.service.facade.request.ShareUpdateRequest;
 import cc.ccwu.stash.common.service.facade.request.StateSyncRequest;
+import cc.ccwu.stash.common.service.facade.request.UpdateContainerTypesRequest;
 import cc.ccwu.stash.common.service.facade.request.UpdateRoomsRequest;
 import cc.ccwu.stash.common.service.facade.result.LeaveSpaceResult;
 import cc.ccwu.stash.common.service.facade.result.MutationResult;
@@ -110,6 +111,18 @@ public class SpaceController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestBody(required = false) UpdateRoomsRequest req) {
         return ok(spaceFacade.updateRooms(code, req != null ? req.getRooms() : null, resolveUser(authorization)));
+    }
+
+    @PutMapping("/{code}/container-types")
+    public ResponseEntity<MutationResult> updateContainerTypes(
+            @PathVariable("code") String code,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) UpdateContainerTypesRequest req) {
+        return ok(spaceFacade.updateContainerTypes(
+                code,
+                req != null ? req.getContainerTypes() : null,
+                resolveUser(authorization)
+        ));
     }
 
     @PutMapping("/{code}/boxes/{boxId}")

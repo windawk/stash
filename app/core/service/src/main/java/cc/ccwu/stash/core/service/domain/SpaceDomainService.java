@@ -5,6 +5,7 @@ import cc.ccwu.stash.common.util.exception.BizException;
 import cc.ccwu.stash.common.util.text.ShareCodeGenerator;
 import cc.ccwu.stash.common.util.text.TextNormalizer;
 import cc.ccwu.stash.core.model.BoxModel;
+import cc.ccwu.stash.core.model.ContainerTypeModel;
 import cc.ccwu.stash.core.model.ItemModel;
 import cc.ccwu.stash.core.model.RoomModel;
 import cc.ccwu.stash.core.model.SpaceBundleModel;
@@ -76,6 +77,7 @@ public class SpaceDomainService {
     @Transactional
     public SpaceModel createSpace(String name,
                                   List<RoomModel> rooms,
+                                  List<ContainerTypeModel> containerTypes,
                                   List<BoxModel> boxes,
                                   List<ItemModel> items,
                                   boolean isSample,
@@ -90,12 +92,16 @@ public class SpaceDomainService {
             spaceName = "Stash";
         }
         List<RoomModel> finalRooms = (rooms != null && !rooms.isEmpty()) ? rooms : RoomModel.DEFAULT_ROOMS;
+        List<ContainerTypeModel> finalTypes = (containerTypes != null && !containerTypes.isEmpty())
+                ? containerTypes
+                : ContainerTypeModel.DEFAULT_TYPES;
 
         SpaceModel space = new SpaceModel();
         space.setId(spaceId);
         space.setCode(shareCode);
         space.setName(spaceName);
         space.setRooms(finalRooms);
+        space.setContainerTypes(finalTypes);
         space.setSample(isSample);
         space.setOwnerUserId(ownerUserId);
         space.setShareEnabled(true);
@@ -119,6 +125,9 @@ public class SpaceDomainService {
         bundle.setViewerUserId(viewerUserId);
         bundle.setMembership(membership);
         bundle.setRooms(space.getRooms() != null && !space.getRooms().isEmpty() ? space.getRooms() : RoomModel.DEFAULT_ROOMS);
+        bundle.setContainerTypes(space.getContainerTypes() != null && !space.getContainerTypes().isEmpty()
+                ? space.getContainerTypes()
+                : ContainerTypeModel.DEFAULT_TYPES);
         bundle.setBoxes(spaceRepository.findBoxesBySpaceId(space.getId()));
         bundle.setItems(spaceRepository.findItemsBySpaceId(space.getId()));
         return bundle;
@@ -127,14 +136,20 @@ public class SpaceDomainService {
     @Transactional
     public SpaceModel replaceState(SpaceModel space,
                                    List<RoomModel> rooms,
+                                   List<ContainerTypeModel> containerTypes,
                                    List<BoxModel> boxes,
                                    List<ItemModel> items,
                                    boolean isSample,
                                    Long expectedVersion,
                                    long now) {
         List<RoomModel> finalRooms = (rooms != null && !rooms.isEmpty()) ? rooms : RoomModel.DEFAULT_ROOMS;
+        List<ContainerTypeModel> finalTypes = (containerTypes != null && !containerTypes.isEmpty())
+                ? containerTypes
+                : (space.getContainerTypes() != null && !space.getContainerTypes().isEmpty()
+                    ? space.getContainerTypes()
+                    : ContainerTypeModel.DEFAULT_TYPES);
         boolean updated = spaceRepository.updateStateWithVersion(
-                space.getId(), finalRooms, isSample, now, expectedVersion
+                space.getId(), finalRooms, finalTypes, isSample, now, expectedVersion
         );
         if (!updated) {
             throw new BizException(ErrorCodeEnum.VERSION_CONFLICT);

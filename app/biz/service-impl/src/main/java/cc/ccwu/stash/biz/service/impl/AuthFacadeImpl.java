@@ -15,6 +15,7 @@ import cc.ccwu.stash.common.util.error.ErrorCodeEnum;
 import cc.ccwu.stash.common.util.exception.BizException;
 import cc.ccwu.stash.common.util.security.PasswordHasher;
 import cc.ccwu.stash.common.util.text.TextNormalizer;
+import cc.ccwu.stash.core.model.ContainerTypeModel;
 import cc.ccwu.stash.core.model.RoomModel;
 import cc.ccwu.stash.core.model.SpaceBundleModel;
 import cc.ccwu.stash.core.model.SpaceMemberModel;
@@ -107,6 +108,7 @@ public class AuthFacadeImpl implements AuthFacade {
                 activeSpace = spaceDomainService.createSpace(
                         spaceName,
                         init != null ? SpaceFacadeConverter.toRoomModels(init.getRooms()) : null,
+                        null,
                         init != null ? SpaceFacadeConverter.toBoxModels(init.getBoxes()) : null,
                         init != null ? SpaceFacadeConverter.toItemModels(init.getItems()) : null,
                         init != null && Boolean.TRUE.equals(init.getSample()),
@@ -166,6 +168,7 @@ public class AuthFacadeImpl implements AuthFacade {
                 spaceDomainService.createSpace(
                         user.getUsername() + " 的收纳",
                         RoomModel.DEFAULT_ROOMS,
+                        ContainerTypeModel.DEFAULT_TYPES,
                         Collections.emptyList(),
                         Collections.emptyList(),
                         false,

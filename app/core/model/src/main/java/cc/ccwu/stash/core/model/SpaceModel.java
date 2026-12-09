@@ -9,6 +9,7 @@ public class SpaceModel {
     private String code;
     private String name;
     private List<RoomModel> rooms;
+    private List<ContainerTypeModel> containerTypes;
     private boolean sample;
     private String ownerUserId;
     private String ownerUsername;
@@ -84,6 +85,14 @@ public class SpaceModel {
 
     public void setRooms(List<RoomModel> rooms) {
         this.rooms = rooms;
+    }
+
+    public List<ContainerTypeModel> getContainerTypes() {
+        return containerTypes;
+    }
+
+    public void setContainerTypes(List<ContainerTypeModel> containerTypes) {
+        this.containerTypes = containerTypes;
     }
 
     public boolean isSample() {

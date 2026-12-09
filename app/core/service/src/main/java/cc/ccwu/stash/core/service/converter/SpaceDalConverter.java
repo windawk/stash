@@ -6,6 +6,7 @@ import cc.ccwu.stash.common.dal.dataobject.SpaceDO;
 import cc.ccwu.stash.common.dal.dataobject.SpaceMemberDO;
 import cc.ccwu.stash.common.dal.dataobject.UserSpaceSummaryDO;
 import cc.ccwu.stash.core.model.BoxModel;
+import cc.ccwu.stash.core.model.ContainerTypeModel;
 import cc.ccwu.stash.core.model.ItemModel;
 import cc.ccwu.stash.core.model.RoomModel;
 import cc.ccwu.stash.core.model.SpaceMemberModel;
@@ -16,6 +17,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -36,8 +38,10 @@ public class SpaceDalConverter {
         model.setId(row.getId());
         model.setCode(row.getCode());
         model.setName(row.getName());
-        List<RoomModel> rooms = parseRooms(row.getRoomsJson());
-        model.setRooms(rooms.isEmpty() ? RoomModel.DEFAULT_ROOMS : rooms);
+        List<RoomModel> rooms = ensureFreeRoom(parseRooms(row.getRoomsJson()));
+        model.setRooms(rooms);
+        List<ContainerTypeModel> containerTypes = parseContainerTypes(row.getContainerTypesJson());
+        model.setContainerTypes(containerTypes.isEmpty() ? ContainerTypeModel.DEFAULT_TYPES : containerTypes);
         model.setSample(row.getIsSample() != 0);
         model.setOwnerUserId(row.getOwnerUserId());
         model.setOwnerUsername(row.getOwnerUsername() != null ? row.getOwnerUsername() : "");
@@ -57,9 +61,13 @@ public class SpaceDalConverter {
         row.setCode(model.getCode());
         row.setName(model.getName());
         List<RoomModel> rooms = (model.getRooms() != null && !model.getRooms().isEmpty())
-                ? model.getRooms()
+                ? ensureFreeRoom(model.getRooms())
                 : RoomModel.DEFAULT_ROOMS;
         row.setRoomsJson(toJson(rooms));
+        List<ContainerTypeModel> types = (model.getContainerTypes() != null && !model.getContainerTypes().isEmpty())
+                ? model.getContainerTypes()
+                : ContainerTypeModel.DEFAULT_TYPES;
+        row.setContainerTypesJson(toJson(types));
         row.setIsSample(model.isSample() ? 1 : 0);
         row.setOwnerUserId(model.getOwnerUserId());
         row.setShareEnabled(model.isShareEnabled() ? 1 : 0);
@@ -182,7 +190,37 @@ public class SpaceDalConverter {
     }
 
     public String serializeRooms(List<RoomModel> rooms) {
-        return toJson((rooms != null && !rooms.isEmpty()) ? rooms : RoomModel.DEFAULT_ROOMS);
+        return toJson(ensureFreeRoom((rooms != null && !rooms.isEmpty()) ? rooms : RoomModel.DEFAULT_ROOMS));
+    }
+
+    public String serializeContainerTypes(List<ContainerTypeModel> types) {
+        return toJson((types != null && !types.isEmpty()) ? types : ContainerTypeModel.DEFAULT_TYPES);
+    }
+
+    private List<RoomModel> ensureFreeRoom(List<RoomModel> rooms) {
+        if (rooms == null || rooms.isEmpty()) {
+            return RoomModel.DEFAULT_ROOMS;
+        }
+        boolean hasFree = rooms.stream().anyMatch(r -> RoomModel.FREE_ROOM_ID.equals(r.getId()));
+        if (hasFree) {
+            return rooms;
+        }
+        List<RoomModel> merged = new ArrayList<>(rooms.size() + 1);
+        merged.add(new RoomModel(RoomModel.FREE_ROOM_ID, "自由区域", "🧭"));
+        merged.addAll(rooms);
+        return merged;
+    }
+
+    private List<ContainerTypeModel> parseContainerTypes(String json) {
+        if (json == null || json.isBlank()) {
+            return ContainerTypeModel.DEFAULT_TYPES;
+        }
+        try {
+            List<ContainerTypeModel> parsed = objectMapper.readValue(json, new TypeReference<>() {});
+            return (parsed != null && !parsed.isEmpty()) ? parsed : ContainerTypeModel.DEFAULT_TYPES;
+        } catch (Exception ignored) {
+            return ContainerTypeModel.DEFAULT_TYPES;
+        }
     }
 
     private List<RoomModel> parseRooms(String json) {

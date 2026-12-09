@@ -14,7 +14,47 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Auth Gate (Mandatory Login / Register before using the app) -->
+  <main class="auth-gate" id="authGateView">
+    <div class="auth-gate-card">
+      <div class="auth-gate-brand">
+        <div class="brand-icon brand-icon-lg" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+            <path d="m3.3 7 8.7 5 8.7-5"/>
+            <path d="M12 22V12"/>
+          </svg>
+        </div>
+        <h1 class="auth-gate-title">Stash</h1>
+        <p class="auth-gate-sub">物品收纳与寻物助手 · 登录后开启多端同步</p>
+      </div>
+
+      <div class="auth-invite-banner hidden" id="authInviteBanner">
+        正在加入共享空间 <strong id="authInviteCode"></strong>，登录或注册后自动接入
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">登录账号</button>
+        <button type="button" class="auth-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">注册新账号</button>
+      </div>
+
+      <form class="form-stack" id="authForm">
+        <div class="form-field">
+          <label class="field-label" for="authUsernameInput">用户名</label>
+          <input type="text" id="authUsernameInput" class="field-input" placeholder="2~24 位中文、字母、数字" required maxlength="24" autocomplete="username" />
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="authPasswordInput">密码</label>
+          <input type="password" id="authPasswordInput" class="field-input" placeholder="至少 4 位密码" required minlength="4" maxlength="64" autocomplete="current-password" />
+        </div>
+        <p class="auth-error hidden" id="authErrorText" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">登录进入</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Main App Shell (Visible only after authentication) -->
+  <div class="app-shell app-shell-clean hidden" id="appShell">
     <!-- Top Header & Sticky Search -->
     <header class="app-header">
       <div class="header-top">
@@ -28,26 +68,32 @@
           </div>
           <div class="brand-text">
             <div class="brand-title-row">
-              <h1 class="brand-title" id="brandTitle">Stash</h1>
-              <button type="button" class="sync-pill" id="openSyncBtn" title="云端同步与多设备共享">
-                <span id="syncPillText">☁️ 连接中…</span>
+              <button type="button" class="space-switcher-btn" id="openSpaceSheetBtn" title="切换空间与共享管理">
+                <span class="brand-title" id="brandTitle">我的收纳</span>
+                <span class="space-switcher-caret" aria-hidden="true">▾</span>
               </button>
+              <span class="sync-dot" id="syncStatusDot" title="云端已同步"></span>
             </div>
             <p class="brand-stats" id="headerStats">0 处收纳 · 0 件物品</p>
           </div>
         </div>
+
         <div class="header-actions">
-          <button type="button" class="icon-btn" id="openRoomsBtn" aria-label="区域管理" title="区域/房间管理">
+          <button type="button" class="icon-btn" id="openRoomsBtn" aria-label="区域管理" title="区域管理">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>
             </svg>
           </button>
-          <button type="button" class="icon-btn" id="openBackupBtn" aria-label="备份与导出" title="备份与导出">
+          <button type="button" class="icon-btn" id="openBackupBtn" aria-label="导入与导出备份" title="数据备份（导入/导出）">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
+              <path d="M8 3 4 7l4 4"/>
+              <path d="M4 7h16"/>
+              <path d="m16 21 4-4-4-4"/>
+              <path d="M20 17H4"/>
             </svg>
+          </button>
+          <button type="button" class="icon-btn account-icon-btn" id="openAccountBtn" aria-label="账号设置" title="账号设置">
+            <span class="header-avatar-text" id="headerAvatarText">U</span>
           </button>
         </div>
       </div>
@@ -62,7 +108,7 @@
           type="search"
           id="searchInput"
           class="search-input"
-          placeholder="搜物品、位置编号或备注（如：护照、01）"
+          placeholder="搜物品、区域、位置编号或备注（如：护照、01）"
           autocomplete="off"
           enterkeyhint="search"
         />
@@ -76,13 +122,7 @@
 
     <!-- Main Content -->
     <main class="app-main" id="appMain">
-      <!-- Sample Data Banner -->
-      <div class="sample-banner hidden" id="sampleBanner">
-        <span class="sample-banner-text">当前包含示例收纳位，可随时清空开始记录你的物品</span>
-        <button type="button" class="sample-banner-btn" id="clearSampleBtn">清空示例</button>
-      </div>
-
-      <!-- Search Results View -->
+      <!-- Search Results View (Region -> Box Type & Code -> Location Note -> Item) -->
       <section class="search-results hidden" id="searchResultsSection" aria-live="polite"></section>
 
       <!-- Normal Browse View -->
@@ -106,26 +146,10 @@
           </button>
         </div>
 
-        <!-- Storage Container Cards -->
+        <!-- Storage Container Cards + Inline Dashed Add Card -->
         <div class="box-list" id="boxList"></div>
       </section>
     </main>
-
-    <!-- Floating Bottom Action Dock -->
-    <nav class="bottom-dock" aria-label="快捷操作">
-      <button type="button" class="dock-btn dock-btn-secondary" id="quickAddItemBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>
-        </svg>
-        <span>速记物品</span>
-      </button>
-      <button type="button" class="dock-btn dock-btn-primary" id="newBoxBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-        <span>新建收纳位</span>
-      </button>
-    </nav>
   </div>
 
   <!-- Sheet Backdrop -->
@@ -138,7 +162,7 @@
       <div class="detail-title-group">
         <span class="box-code-badge badge-lg" id="detailBoxCode">#01</span>
         <div class="detail-meta">
-          <h2 class="sheet-title" id="detailBoxTitle">收纳位置</h2>
+          <h2 class="sheet-title" id="detailBoxTitle">收纳箱</h2>
           <div class="detail-sub" id="detailBoxSub">区域 · 0 项物品</div>
         </div>
       </div>
@@ -158,20 +182,14 @@
     </div>
 
     <div class="sheet-body detail-body">
-      <!-- Status Segment Bar -->
-      <div class="status-segment" id="detailStatusSegment" role="radiogroup" aria-label="收纳状态"></div>
-
-      <!-- Tags & Note -->
-      <div class="detail-extra hidden" id="detailExtra"></div>
-
-      <!-- Rapid Add Item Form -->
+      <!-- Rapid Add Item Form inside the Container -->
       <form class="inline-add-form" id="detailAddItemForm">
         <div class="inline-add-row">
           <input
             type="text"
             id="detailItemNameInput"
             class="field-input"
-            placeholder="输入物品名（顿号/逗号可一次加多个）"
+            placeholder="输入物品名（顿号/逗号可一次加多个，支持 电池*8）"
             autocomplete="off"
             enterkeyhint="done"
           />
@@ -188,7 +206,7 @@
             type="text"
             id="detailItemNoteInput"
             class="field-input field-input-sm"
-            placeholder="备注（选填，如颜色/型号/配件）"
+            placeholder="物品备注（选填，如颜色/型号/配件）"
             autocomplete="off"
           />
         </div>
@@ -197,7 +215,7 @@
       <!-- Items List Header -->
       <div class="detail-items-header">
         <span id="detailItemsCount">收纳物品 (0)</span>
-        <span class="detail-items-tip">点圆圈标记已取出/已拆 · 点名称编辑或移位</span>
+        <span class="detail-items-tip">点圆圈标记已取出 · 点名称编辑或移位</span>
       </div>
 
       <!-- Items List -->
@@ -206,7 +224,7 @@
   </section>
 
   <!-- Sheet 2: Create / Edit Storage Container -->
-  <section class="sheet hidden" id="boxFormSheet" role="dialog" aria-modal="true" aria-labelledby="boxFormTitle">
+  <section class="sheet sheet-tall hidden" id="boxFormSheet" role="dialog" aria-modal="true" aria-labelledby="boxFormTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
       <h2 class="sheet-title" id="boxFormTitle">新建收纳位</h2>
@@ -220,35 +238,36 @@
     <form class="sheet-body form-stack" id="boxForm">
       <input type="hidden" id="boxFormId" />
 
-      <div class="form-row-2">
-        <div class="form-field form-field-code">
-          <label class="field-label" for="boxCodeInput">位置编号 <span class="req">*</span></label>
-          <input type="text" id="boxCodeInput" class="field-input field-input-bold" placeholder="如 01、A2" required maxlength="16" autocomplete="off" />
-        </div>
-        <div class="form-field form-field-grow">
-          <label class="field-label" for="boxNameInput">名称（选填）</label>
-          <input type="text" id="boxNameInput" class="field-input" placeholder="如 电视柜左抽屉、冬装压缩箱" maxlength="32" autocomplete="off" />
-        </div>
+      <div class="form-field">
+        <label class="field-label" for="boxCodeInput">位置编号 <span class="req">*</span></label>
+        <input type="text" id="boxCodeInput" class="field-input field-input-bold" placeholder="如 01、02、A1" required maxlength="16" autocomplete="off" />
       </div>
 
       <div class="form-field">
-        <label class="field-label">容器类型</label>
+        <div class="field-label-row">
+          <label class="field-label">容器类型 <span class="req">*</span></label>
+          <button type="button" class="mini-link-btn" id="toggleCustomTypeBtn">+ 自定义容器</button>
+        </div>
         <div class="choice-grid" id="boxContainerTypeChoices"></div>
+
+        <!-- Inline Custom Container Type Creator -->
+        <div class="custom-type-box hidden" id="customTypeBox">
+          <div class="emoji-picker" id="customTypeEmojiPicker"></div>
+          <div class="inline-add-row">
+            <input type="text" id="customTypeLabelInput" class="field-input field-input-sm" placeholder="输入新容器类型（如：工具箱、鞋柜）" maxlength="12" autocomplete="off" />
+            <button type="button" class="btn btn-secondary btn-add-inline" id="confirmCustomTypeBtn">添加</button>
+          </div>
+        </div>
       </div>
 
       <div class="form-field">
-        <label class="field-label">所属区域 / 房间 <span class="req">*</span></label>
+        <label class="field-label">所属区域 <span class="req">*</span></label>
         <div class="choice-grid" id="boxRoomChoices"></div>
       </div>
 
       <div class="form-field">
-        <label class="field-label">提醒标签（选填）</label>
-        <div class="tag-choices" id="boxTagChoices"></div>
-      </div>
-
-      <div class="form-field">
-        <label class="field-label" for="boxNoteInput">位置备注（选填）</label>
-        <input type="text" id="boxNoteInput" class="field-input" placeholder="如：衣柜顶层右侧、搬家贴了红色胶带" maxlength="80" autocomplete="off" />
+        <label class="field-label" for="boxNoteInput">位置备注（用于区分同类容器）</label>
+        <input type="text" id="boxNoteInput" class="field-input" placeholder="如：靠窗左侧、顶层最右、黑色拉杆箱" maxlength="80" autocomplete="off" />
       </div>
 
       <div class="form-field" id="boxInitialItemsField">
@@ -257,58 +276,13 @@
       </div>
 
       <div class="form-actions">
-        <button type="button" class="btn btn-danger-ghost hidden" id="deleteBoxBtn">删除位置</button>
+        <button type="button" class="btn btn-danger-ghost hidden" id="deleteBoxBtn">删除收纳位</button>
         <button type="submit" class="btn btn-primary btn-block" id="boxFormSubmitBtn">保存收纳位</button>
       </div>
     </form>
   </section>
 
-  <!-- Sheet 3: Quick Add Item -->
-  <section class="sheet hidden" id="quickAddItemSheet" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
-    <div class="sheet-handle"></div>
-    <div class="sheet-header">
-      <h2 class="sheet-title" id="quickAddTitle">⚡ 速记物品</h2>
-      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-
-    <form class="sheet-body form-stack" id="quickAddItemForm">
-      <div class="form-field">
-        <label class="field-label">放到哪个收纳位 <span class="req">*</span></label>
-        <div class="quick-box-pills" id="quickBoxPills"></div>
-      </div>
-
-      <div class="form-field">
-        <label class="field-label" for="quickItemNameInput">物品名称 <span class="req">*</span></label>
-        <input type="text" id="quickItemNameInput" class="field-input" placeholder="如：护照（顿号/逗号可一次录多个）" required autocomplete="off" />
-      </div>
-
-      <div class="form-row-2">
-        <div class="form-field">
-          <label class="field-label">数量</label>
-          <div class="qty-control">
-            <button type="button" class="qty-btn" id="quickQtyMinus" aria-label="减少">−</button>
-            <span class="qty-val" id="quickQtyVal">1</span>
-            <button type="button" class="qty-btn" id="quickQtyPlus" aria-label="增加">+</button>
-          </div>
-        </div>
-        <div class="form-field form-field-grow">
-          <label class="field-label" for="quickItemNoteInput">备注（选填）</label>
-          <input type="text" id="quickItemNoteInput" class="field-input" placeholder="如：透明文件袋里" maxlength="60" autocomplete="off" />
-        </div>
-      </div>
-
-      <div class="form-actions form-actions-split">
-        <button type="button" class="btn btn-secondary" id="quickSaveContinueBtn">保存并继续</button>
-        <button type="submit" class="btn btn-primary">保存完成</button>
-      </div>
-    </form>
-  </section>
-
-  <!-- Sheet 4: Edit / Move Item -->
+  <!-- Sheet 3: Edit / Move Item (Two-Step Room -> Container Selector) -->
   <section class="sheet hidden" id="itemEditSheet" role="dialog" aria-modal="true" aria-labelledby="itemEditTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
@@ -338,28 +312,37 @@
           </div>
         </div>
         <div class="form-field form-field-grow">
-          <label class="field-label" for="editItemBoxSelect">所在位置（可移位）</label>
-          <select id="editItemBoxSelect" class="field-select"></select>
+          <label class="field-label" for="editItemNoteInput">物品备注（选填）</label>
+          <input type="text" id="editItemNoteInput" class="field-input" placeholder="颜色、型号、配件等" maxlength="80" autocomplete="off" />
         </div>
       </div>
 
-      <div class="form-field">
-        <label class="field-label" for="editItemNoteInput">备注（选填）</label>
-        <input type="text" id="editItemNoteInput" class="field-input" placeholder="颜色、型号、保质期、配件等" maxlength="80" autocomplete="off" />
+      <!-- Two-step linked move selector: 1. Room -> 2. Box -->
+      <div class="move-box-panel">
+        <div class="move-box-title">移动位置</div>
+        <div class="form-field">
+          <label class="field-label" for="editItemRoomSelect">1. 选择所属区域</label>
+          <select id="editItemRoomSelect" class="field-select"></select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="editItemBoxSelect">2. 选择该区域下的收纳位</label>
+          <select id="editItemBoxSelect" class="field-select"></select>
+          <div class="move-box-empty hidden" id="editItemBoxEmpty">该区域下暂无收纳位，请先切换其他区域或新建收纳位</div>
+        </div>
       </div>
 
       <div class="form-actions">
         <button type="button" class="btn btn-danger-ghost" id="deleteItemBtn">删除物品</button>
-        <button type="submit" class="btn btn-primary btn-block">保存修改</button>
+        <button type="submit" class="btn btn-primary btn-block" id="saveItemBtn">保存修改</button>
       </div>
     </form>
   </section>
 
-  <!-- Sheet 5: Manage Rooms -->
+  <!-- Sheet 4: Manage Rooms -->
   <section class="sheet hidden" id="roomsSheet" role="dialog" aria-modal="true" aria-labelledby="roomsSheetTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="roomsSheetTitle">区域 / 房间管理</h2>
+      <h2 class="sheet-title" id="roomsSheetTitle">区域管理</h2>
       <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"/>
@@ -379,11 +362,11 @@
     </div>
   </section>
 
-  <!-- Sheet 6: Backup & Export -->
+  <!-- Sheet 5: Minimal JSON Backup & Restore -->
   <section class="sheet hidden" id="backupSheet" role="dialog" aria-modal="true" aria-labelledby="backupSheetTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="backupSheetTitle">数据备份与导出</h2>
+      <h2 class="sheet-title" id="backupSheetTitle">数据备份</h2>
       <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"/>
@@ -392,74 +375,28 @@
     </div>
 
     <div class="sheet-body form-stack">
-      <div class="backup-summary" id="backupSummary">
-        数据已实时同步并缓存于本地，随时可导出离线备份。
-      </div>
-
-      <div class="backup-group">
-        <h3 class="backup-group-title">导出清单与备份</h3>
-        <div class="backup-btn-grid">
-          <button type="button" class="action-card-btn" id="exportJsonFileBtn">
-            <span class="action-card-icon">💾</span>
-            <span class="action-card-title">下载 JSON 备份</span>
-            <span class="action-card-desc">完整数据，随时恢复</span>
-          </button>
-          <button type="button" class="action-card-btn" id="copyJsonBtn">
-            <span class="action-card-icon">📋</span>
-            <span class="action-card-title">复制备份文本</span>
-            <span class="action-card-desc">发到微信/备忘录保存</span>
-          </button>
-          <button type="button" class="action-card-btn" id="exportCsvBtn">
-            <span class="action-card-icon">📊</span>
-            <span class="action-card-title">导出表格 CSV</span>
-            <span class="action-card-desc">Excel / Numbers 可打开</span>
-          </button>
-          <button type="button" class="action-card-btn" id="copyTextListBtn">
-            <span class="action-card-icon">📝</span>
-            <span class="action-card-title">复制纯文本清单</span>
-            <span class="action-card-desc">发给家人或搬家师傅</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="backup-group">
-        <h3 class="backup-group-title">导入恢复备份</h3>
-        <div class="import-mode-row">
-          <label class="radio-pill">
-            <input type="radio" name="importMode" value="merge" checked />
-            <span>合并到现有数据</span>
-          </label>
-          <label class="radio-pill">
-            <input type="radio" name="importMode" value="replace" />
-            <span>覆盖当前数据</span>
-          </label>
-        </div>
-        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
-        <div class="backup-inline-btns">
-          <button type="button" class="btn btn-secondary btn-block" id="importJsonFileBtn">选择 JSON 文件恢复</button>
-          <button type="button" class="btn btn-secondary btn-block" id="togglePasteImportBtn">粘贴备份文本</button>
-        </div>
-        <div class="paste-import-box hidden" id="pasteImportBox">
-          <textarea id="pasteImportTextarea" class="field-textarea" rows="4" placeholder="粘贴之前复制的 JSON 备份内容…"></textarea>
-          <button type="button" class="btn btn-primary btn-block" id="confirmPasteImportBtn">解析并恢复</button>
-        </div>
-      </div>
-
-      <div class="backup-group backup-danger-group">
-        <h3 class="backup-group-title">其他操作</h3>
-        <div class="backup-inline-btns">
-          <button type="button" class="btn btn-secondary btn-block" id="loadSampleBtn">加载示例数据</button>
-          <button type="button" class="btn btn-danger-ghost btn-block" id="clearAllDataBtn">清空全部数据</button>
-        </div>
+      <p class="backup-simple-desc">仅保留标准 JSON 备份格式。导入时会直接覆盖当前空间的全部收纳位与物品。</p>
+      <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+      <div class="backup-simple-actions">
+        <button type="button" class="backup-big-card" id="exportJsonFileBtn">
+          <span class="backup-big-icon">📤</span>
+          <span class="backup-big-title">导出 JSON</span>
+          <span class="backup-big-sub">下载当前空间完整备份</span>
+        </button>
+        <button type="button" class="backup-big-card" id="importJsonFileBtn">
+          <span class="backup-big-icon">📥</span>
+          <span class="backup-big-title">导入 JSON</span>
+          <span class="backup-big-sub">选择文件并覆盖当前空间</span>
+        </button>
       </div>
     </div>
   </section>
 
-  <!-- Sheet 7: Account, Cloud Sync & Multi-device Sharing -->
-  <section class="sheet sheet-tall hidden" id="syncSheet" role="dialog" aria-modal="true" aria-labelledby="syncSheetTitle">
+  <!-- Sheet 6: Space & Sharing Management (Decoupled from Account Settings) -->
+  <section class="sheet sheet-tall hidden" id="spaceSheet" role="dialog" aria-modal="true" aria-labelledby="spaceSheetTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="syncSheetTitle">👤 账号与云端共享</h2>
+      <h2 class="sheet-title" id="spaceSheetTitle">收纳空间与共享</h2>
       <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"/>
@@ -468,55 +405,26 @@
     </div>
 
     <div class="sheet-body form-stack">
-      <!-- Account Card: Logged Out -->
-      <div class="account-card" id="authGuestCard">
-        <div class="auth-tabs" role="tablist">
-          <button type="button" class="auth-tab active" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">登录账号</button>
-          <button type="button" class="auth-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">注册新账号</button>
+      <!-- My Spaces List -->
+      <div class="backup-group">
+        <div class="section-row-head">
+          <h3 class="backup-group-title">我的空间</h3>
+          <button type="button" class="mini-link-btn" id="createNewSpaceBtn">+ 新建空间</button>
         </div>
-        <p class="account-hint" id="authModeHint">登录已有账号，自动同步该账号在所有设备上的收纳空间。</p>
-        <form class="form-stack-sm" id="authForm">
-          <input type="text" id="authUsernameInput" class="field-input" placeholder="用户名（2~24 位中文/字母/数字）" required maxlength="24" autocomplete="username" />
-          <input type="password" id="authPasswordInput" class="field-input" placeholder="密码（至少 4 位）" required minlength="4" maxlength="64" autocomplete="current-password" />
-          <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">登录并同步</button>
-        </form>
+        <div class="space-list" id="mySpacesList"></div>
       </div>
 
-      <!-- Account Card: Logged In -->
-      <div class="account-card account-card-authed hidden" id="authUserCard">
-        <div class="account-user-row">
-          <div class="account-user-info">
-            <div class="account-avatar" id="authUserAvatar">U</div>
-            <div class="account-user-meta">
-              <div class="account-username" id="authUsernameDisplay">用户</div>
-              <div class="account-user-sub">已登录 · 多设备自动同步</div>
-            </div>
-          </div>
-          <div class="account-user-actions">
-            <button type="button" class="mini-pill-btn" id="toggleChangePwdBtn">改密码</button>
-            <button type="button" class="mini-pill-btn mini-pill-danger" id="logoutBtn">退出</button>
-          </div>
-        </div>
-        <form class="form-stack-sm hidden" id="changePwdForm">
-          <input type="password" id="currentPwdInput" class="field-input field-input-sm" placeholder="当前密码" required autocomplete="current-password" />
-          <div class="inline-add-row">
-            <input type="password" id="newPwdInput" class="field-input field-input-sm" placeholder="新密码（至少 4 位）" required minlength="4" maxlength="64" autocomplete="new-password" />
-            <button type="submit" class="btn btn-secondary btn-add-inline">确认</button>
-          </div>
-        </form>
-      </div>
-
-      <!-- Current Space & Sharing Card -->
+      <!-- Current Space Sharing Card -->
       <div class="sync-card">
         <div class="sync-card-top">
           <div class="sync-card-head">
             <div class="sync-card-title-row">
-              <span class="sync-card-title" id="syncSpaceName">Stash</span>
+              <span class="sync-card-title" id="syncSpaceName">我的收纳</span>
               <span class="role-badge hidden" id="syncSpaceRoleBadge">我的空间</span>
             </div>
-            <div class="sync-card-desc" id="syncStatusDesc">数据实时存储在 Cloudflare D1 云端数据库</div>
+            <div class="sync-card-desc" id="syncStatusDesc">已实时同步至云端数据库</div>
           </div>
-          <button type="button" class="mini-pill-btn" id="manualSyncBtn">🔄 同步</button>
+          <button type="button" class="mini-pill-btn" id="manualSyncBtn">🔄 刷新</button>
         </div>
 
         <div class="sync-code-box">
@@ -532,8 +440,8 @@
 
         <div class="share-toggle-row hidden" id="shareToggleRow">
           <div class="share-toggle-text">
-            <div class="share-toggle-title">允许他人通过链接/同步码同步</div>
-            <div class="share-toggle-desc" id="shareToggleDesc">开启后，收到链接或同步码的人可查看和协作编辑</div>
+            <div class="share-toggle-title">允许他人通过同步码/链接加入</div>
+            <div class="share-toggle-desc" id="shareToggleDesc">开启后，收到同步码或链接的人可协作编辑</div>
           </div>
           <label class="switch-toggle">
             <input type="checkbox" id="shareEnabledCheckbox" checked />
@@ -542,37 +450,65 @@
         </div>
 
         <div class="share-actions-row">
-          <button type="button" class="btn btn-primary btn-block" id="copyShareLinkBtn">🔗 复制分享链接给别人</button>
+          <button type="button" class="btn btn-primary btn-block" id="copyShareLinkBtn">🔗 复制分享链接</button>
           <button type="button" class="btn btn-secondary hidden" id="nativeShareBtn" aria-label="系统分享">📤 分享</button>
         </div>
       </div>
 
-      <!-- My Spaces List (Logged In) -->
-      <div class="backup-group hidden" id="mySpacesGroup">
-        <div class="section-row-head">
-          <h3 class="backup-group-title">我的空间与已加入的共享空间</h3>
-          <button type="button" class="mini-link-btn" id="createNewSpaceBtnInline">+ 新建空间</button>
-        </div>
-        <div class="space-list" id="mySpacesList"></div>
-      </div>
-
-      <!-- Join / Switch Space by Code -->
+      <!-- Rename Current Space -->
       <div class="backup-group">
-        <h3 class="backup-group-title" id="joinSpaceTitle">加入别人的共享空间 / 按同步码切换</h3>
-        <form class="inline-add-row" id="joinSpaceForm">
-          <input type="text" id="joinCodeInput" class="field-input" placeholder="输入 6 位同步码（如 K8M3P9）" maxlength="12" autocomplete="off" />
-          <button type="submit" class="btn btn-secondary btn-add-inline" id="joinSpaceSubmitBtn">加入</button>
-        </form>
-      </div>
-
-      <!-- Space Settings -->
-      <div class="backup-group">
-        <h3 class="backup-group-title">当前空间设置</h3>
+        <h3 class="backup-group-title">重命名当前空间</h3>
         <form class="inline-add-row" id="renameSpaceForm">
           <input type="text" id="renameSpaceInput" class="field-input" placeholder="如：家里收纳、2026 搬家、办公室" maxlength="24" autocomplete="off" />
           <button type="submit" class="btn btn-secondary btn-add-inline">改名</button>
         </form>
-        <button type="button" class="btn btn-secondary btn-block" id="createNewSpaceBtn">+ 新建一个独立场景空间（如搬家专用）</button>
+      </div>
+
+      <!-- Join Space by Code -->
+      <div class="backup-group">
+        <h3 class="backup-group-title">加入他人共享空间</h3>
+        <form class="inline-add-row" id="joinSpaceForm">
+          <input type="text" id="joinCodeInput" class="field-input" placeholder="输入 6 位同步码（如 K8M3P9）" maxlength="12" autocomplete="off" />
+          <button type="submit" class="btn btn-secondary btn-add-inline">加入</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sheet 7: Account Settings (Clean & Dedicated) -->
+  <section class="sheet hidden" id="accountSheet" role="dialog" aria-modal="true" aria-labelledby="accountSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="accountSheetTitle">账号设置</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="sheet-body form-stack">
+      <div class="account-card account-card-authed">
+        <div class="account-user-row">
+          <div class="account-user-info">
+            <div class="account-avatar" id="authUserAvatar">U</div>
+            <div class="account-user-meta">
+              <div class="account-username" id="authUsernameDisplay">用户</div>
+              <div class="account-user-sub">已登录 · 数据云端实时同步</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <form class="form-stack" id="changePwdForm">
+        <h3 class="backup-group-title">修改密码</h3>
+        <input type="password" id="currentPwdInput" class="field-input" placeholder="当前密码" required autocomplete="current-password" />
+        <input type="password" id="newPwdInput" class="field-input" placeholder="新密码（至少 4 位）" required minlength="4" maxlength="64" autocomplete="new-password" />
+        <button type="submit" class="btn btn-secondary btn-block">确认修改密码</button>
+      </form>
+
+      <div class="account-logout-wrap">
+        <button type="button" class="btn btn-danger-ghost btn-block" id="logoutBtn">退出当前账号</button>
       </div>
     </div>
   </section>
