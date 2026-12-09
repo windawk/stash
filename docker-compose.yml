@@ -13,9 +13,11 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+00:00
-      - --innodb-buffer-pool-size=128M
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-64M}
+      - --performance-schema=OFF
+      - --max-connections=50
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -28,9 +30,9 @@ services:
     image: redis:7-alpine
     container_name: stash-redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "${REDIS_MAXMEMORY:-64mb}", "--maxmemory-policy", "allkeys-lru"]
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -43,6 +45,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     container_name: stash-app
     restart: unless-stopped
     depends_on:
@@ -57,9 +61,9 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       STASH_PUBLIC_DIR: /app/public
-      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx512m -XX:+UseG1GC -Duser.timezone=UTC}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx320m -XX:+UseG1GC -Duser.timezone=UTC}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
 
   # 阿里云免备案暴露公网用：配置 .env 中的 CLOUDFLARED_TOKEN 后执行：
   # docker compose --profile tunnel up -d --build

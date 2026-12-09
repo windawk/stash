@@ -3,6 +3,12 @@
 FROM maven:3.9-eclipse-temurin-17-alpine AS builder
 WORKDIR /build
 
+ARG MAVEN_MIRROR_URL=""
+RUN if [ -n "$MAVEN_MIRROR_URL" ]; then \
+      mkdir -p /root/.m2 && \
+      printf '<settings><mirrors><mirror><id>mirror</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>\n' "$MAVEN_MIRROR_URL" > /root/.m2/settings.xml; \
+    fi
+
 COPY pom.xml ./pom.xml
 COPY app/common/util/pom.xml ./app/common/util/pom.xml
 COPY app/common/service/facade/pom.xml ./app/common/service/facade/pom.xml
@@ -29,7 +35,7 @@ RUN apk add --no-cache tzdata curl \
 COPY --from=builder /build/app/bootstrap/target/stash-bootstrap-*.jar /app/app.jar
 COPY public/ /app/public/
 
-ENV JAVA_OPTS="-Xms256m -Xmx512m -XX:+UseG1GC -Duser.timezone=UTC"
+ENV JAVA_OPTS="-Xms128m -Xmx320m -XX:+UseG1GC -Duser.timezone=UTC"
 ENV STASH_PUBLIC_DIR="/app/public"
 
 EXPOSE 8080
