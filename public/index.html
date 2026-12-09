@@ -7,14 +7,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Stash" />
-  <title>Stash · 物品收纳与寻物助手</title>
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
+  <title>Stash</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Auth Gate (Mandatory Login / Register before using the app) -->
+  <!-- Auth Gate -->
   <main class="auth-gate" id="authGateView">
     <div class="auth-gate-card">
       <div class="auth-gate-brand">
@@ -26,36 +26,48 @@
           </svg>
         </div>
         <h1 class="auth-gate-title">Stash</h1>
-        <p class="auth-gate-sub">物品收纳与寻物助手 · 登录后开启多端同步</p>
       </div>
 
       <div class="auth-invite-banner hidden" id="authInviteBanner">
-        正在加入共享空间 <strong id="authInviteCode"></strong>，登录或注册后自动接入
+        共享空间 <strong id="authInviteCode"></strong>
       </div>
 
       <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab active" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">登录账号</button>
-        <button type="button" class="auth-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">注册新账号</button>
+        <button type="button" class="auth-tab active" id="authTabLogin" role="tab" aria-selected="true">登录</button>
+        <button type="button" class="auth-tab" id="authTabRegister" role="tab" aria-selected="false">注册</button>
       </div>
 
       <form class="form-stack" id="authForm">
         <div class="form-field">
           <label class="field-label" for="authUsernameInput">用户名</label>
-          <input type="text" id="authUsernameInput" class="field-input" placeholder="2~24 位中文、字母、数字" required maxlength="24" autocomplete="username" />
+          <input type="text" id="authUsernameInput" class="field-input" placeholder="2~24 位字符" required maxlength="24" autocomplete="username" />
         </div>
         <div class="form-field">
           <label class="field-label" for="authPasswordInput">密码</label>
-          <input type="password" id="authPasswordInput" class="field-input" placeholder="至少 4 位密码" required minlength="4" maxlength="64" autocomplete="current-password" />
+          <div class="pwd-input-wrap">
+            <input type="password" id="authPasswordInput" class="field-input" placeholder="至少 4 位密码" required minlength="4" maxlength="64" autocomplete="current-password" />
+            <button type="button" class="pwd-eye-btn" data-toggle-pwd="authPasswordInput" aria-label="显示密码">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
         </div>
         <p class="auth-error hidden" id="authErrorText" role="alert"></p>
-        <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">登录进入</button>
+        <button type="submit" class="btn btn-primary btn-block" id="authSubmitBtn">登录</button>
       </form>
     </div>
   </main>
 
-  <!-- Main App Shell (Visible only after authentication) -->
+  <!-- Main App Shell -->
   <div class="app-shell app-shell-clean hidden" id="appShell">
-    <!-- Top Header & Sticky Search -->
     <header class="app-header">
       <div class="header-top">
         <div class="brand">
@@ -68,85 +80,62 @@
           </div>
           <div class="brand-text">
             <div class="brand-title-row">
-              <button type="button" class="space-switcher-btn" id="openSpaceSheetBtn" title="切换空间与共享管理">
+              <button type="button" class="space-switcher-btn" id="openSpaceSheetBtn" aria-label="切换空间">
                 <span class="brand-title" id="brandTitle">我的收纳</span>
                 <span class="space-switcher-caret" aria-hidden="true">▾</span>
               </button>
-              <span class="sync-dot" id="syncStatusDot" title="云端已同步"></span>
             </div>
-            <p class="brand-stats" id="headerStats">0 处收纳 · 0 件物品</p>
+            <p class="brand-stats" id="headerStats">0 处 · 0 件</p>
           </div>
         </div>
 
         <div class="header-actions">
-          <button type="button" class="icon-btn" id="openRoomsBtn" aria-label="区域管理" title="区域管理">
+          <button type="button" class="icon-btn" id="openRoomsBtn" aria-label="区域">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>
             </svg>
           </button>
-          <button type="button" class="icon-btn" id="openBackupBtn" aria-label="导入与导出备份" title="数据备份（导入/导出）">
+          <button type="button" class="icon-btn" id="openSettingsBtn" aria-label="设置">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M8 3 4 7l4 4"/>
-              <path d="M4 7h16"/>
-              <path d="m16 21 4-4-4-4"/>
-              <path d="M20 17H4"/>
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
-          </button>
-          <button type="button" class="icon-btn account-icon-btn" id="openAccountBtn" aria-label="账号设置" title="账号设置">
-            <span class="header-avatar-text" id="headerAvatarText">U</span>
           </button>
         </div>
       </div>
 
-      <!-- Instant Search Bar -->
       <div class="search-wrap">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"/>
-          <path d="m21 21-4.3-4.3"/>
+          <circle cx="11" cy="11" r="7"/>
+          <path d="m20 20-3.5-3.5"/>
         </svg>
-        <input
-          type="search"
-          id="searchInput"
-          class="search-input"
-          placeholder="搜物品、区域、位置编号或备注（如：护照、01）"
-          autocomplete="off"
-          enterkeyhint="search"
-        />
-        <button type="button" class="search-clear hidden" id="searchClearBtn" aria-label="清除搜索">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+        <input type="search" id="searchInput" class="search-input" placeholder="搜索物品、区域、位置…" autocomplete="off" enterkeyhint="search" />
+        <button type="button" class="search-clear hidden" id="searchClearBtn" aria-label="清空">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
         </button>
       </div>
     </header>
 
-    <!-- Main Content -->
-    <main class="app-main" id="appMain">
-      <!-- Search Results View (Region -> Box Type & Code -> Location Note -> Item) -->
-      <section class="search-results hidden" id="searchResultsSection" aria-live="polite"></section>
+    <main class="main-content">
+      <section id="searchResultsSection" class="search-results hidden" aria-live="polite"></section>
 
-      <!-- Normal Browse View -->
-      <section class="browse-section" id="browseSection">
-        <!-- Room Filter Chips -->
+      <section id="browseSection" class="browse-section">
         <div class="room-tabs-wrap">
-          <div class="room-tabs" id="roomTabs" role="tablist" aria-label="按区域筛选"></div>
+          <div class="room-tabs" id="roomTabs" role="tablist"></div>
         </div>
 
-        <!-- Toolbar: count + sort -->
-        <div class="list-toolbar">
-          <span class="list-summary" id="listSummary">共 0 处收纳</span>
+        <div class="list-bar">
+          <span class="list-summary" id="listSummary">0 处收纳</span>
           <button type="button" class="sort-btn" id="sortToggleBtn">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m3 16 4 4 4-4"/>
-              <path d="M7 20V4"/>
-              <path d="m21 8-4-4-4 4"/>
-              <path d="M17 4v16"/>
-            </svg>
             <span id="sortLabel">按编号</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>
+            </svg>
           </button>
         </div>
 
-        <!-- Storage Container Cards + Inline Dashed Add Card -->
         <div class="box-list" id="boxList"></div>
       </section>
     </main>
@@ -155,22 +144,229 @@
   <!-- Sheet Backdrop -->
   <div class="sheet-backdrop hidden" id="sheetBackdrop"></div>
 
-  <!-- Sheet 1: Container Detail & Items -->
+  <!-- ==================== LEVEL 1: SPACE (VIEW / EDIT / CREATE / JOIN) ==================== -->
+
+  <!-- Space List (View) -->
+  <section class="sheet hidden" id="spaceSheet" role="dialog" aria-modal="true" aria-labelledby="spaceSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="spaceSheetTitle">收纳空间</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <div class="entity-list" id="mySpacesList"></div>
+      <div class="sheet-footer-actions">
+        <button type="button" class="btn btn-primary" id="openCreateSpaceBtn">＋ 新建空间</button>
+        <button type="button" class="btn btn-secondary" id="openJoinSpaceBtn">加入共享空间</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Space Edit (Edit) -->
+  <section class="sheet hidden" id="spaceEditSheet" role="dialog" aria-modal="true" aria-labelledby="spaceEditTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="spaceEditBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="spaceEditTitle">编辑空间</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <form id="renameSpaceForm" class="form-stack">
+        <input type="hidden" id="editSpaceCode" />
+        <div class="form-field">
+          <label class="field-label" for="renameSpaceInput">空间名称</label>
+          <div class="inline-add-row">
+            <input type="text" id="renameSpaceInput" class="field-input" maxlength="32" required placeholder="输入名称" />
+            <button type="submit" class="btn btn-primary btn-add-inline">保存</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="section-card" id="spaceShareSection">
+        <div class="section-card-head">
+          <span class="section-card-title">共享协作</span>
+          <label class="switch-toggle" aria-label="开启共享">
+            <input type="checkbox" id="shareEnabledCheckbox" checked />
+            <span class="switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="share-code-bar">
+          <div class="share-code-meta">
+            <span class="share-code-label">同步码</span>
+            <span class="share-code-val" id="editSpaceCodeDisplay">------</span>
+          </div>
+          <div class="share-code-btns">
+            <button type="button" class="mini-pill-btn" id="copySyncCodeBtn">复制</button>
+            <button type="button" class="mini-pill-btn" id="rotateCodeBtn">重置</button>
+          </div>
+        </div>
+
+        <div class="share-actions-row">
+          <button type="button" class="btn btn-secondary btn-block" id="copyShareLinkBtn">复制分享链接</button>
+          <button type="button" class="btn btn-secondary hidden" id="nativeShareBtn">分享</button>
+        </div>
+      </div>
+
+      <div class="danger-zone" id="deleteSpaceWrap">
+        <button type="button" class="btn btn-danger-ghost btn-block" id="deleteSpaceBtn">删除空间</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Space Create -->
+  <section class="sheet hidden" id="spaceCreateSheet" role="dialog" aria-modal="true" aria-labelledby="spaceCreateTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="spaceCreateBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="spaceCreateTitle">新建空间</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="createSpaceForm" class="form-stack">
+        <div class="form-field">
+          <label class="field-label" for="createSpaceNameInput">空间名称</label>
+          <input type="text" id="createSpaceNameInput" class="field-input" maxlength="32" required placeholder="如：杭州新家、工作室" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">创建</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Space Join -->
+  <section class="sheet hidden" id="spaceJoinSheet" role="dialog" aria-modal="true" aria-labelledby="spaceJoinTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="spaceJoinBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="spaceJoinTitle">加入共享空间</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="joinSpaceForm" class="form-stack">
+        <div class="form-field">
+          <label class="field-label" for="joinCodeInput">同步码</label>
+          <input type="text" id="joinCodeInput" class="field-input field-input-code" placeholder="输入 6 位同步码" maxlength="12" required autocomplete="off" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">加入</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== LEVEL 2: ROOMS (VIEW / EDIT) ==================== -->
+
+  <!-- Rooms List (View) -->
+  <section class="sheet hidden" id="roomsSheet" role="dialog" aria-modal="true" aria-labelledby="roomsSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="roomsSheetTitle">区域</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <div class="entity-list" id="roomsManageList"></div>
+      <button type="button" class="add-box-dashed-card" id="openNewRoomBtn">
+        <span aria-hidden="true">＋</span>
+        <span>新建区域</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Room Form (Create / Edit) -->
+  <section class="sheet hidden" id="roomFormSheet" role="dialog" aria-modal="true" aria-labelledby="roomFormTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="roomFormBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="roomFormTitle">新建区域</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="roomForm" class="form-stack">
+        <input type="hidden" id="roomFormId" />
+        <div class="form-field">
+          <label class="field-label">图标</label>
+          <div class="emoji-picker" id="roomEmojiPicker"></div>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="roomNameInput">区域名称</label>
+          <input type="text" id="roomNameInput" class="field-input" placeholder="如：玄关、储藏室" maxlength="12" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">保存</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== LEVEL 3: BOX (VIEW / EDIT) ==================== -->
+
+  <!-- Box Detail (Pure View) -->
   <section class="sheet sheet-tall hidden" id="boxDetailSheet" role="dialog" aria-modal="true" aria-labelledby="detailBoxTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header detail-header">
       <div class="detail-title-group">
-        <span class="box-code-badge badge-lg" id="detailBoxCode">#01</span>
+        <span class="box-code-badge box-code-badge-lg" id="detailBoxCode">#01</span>
         <div class="detail-meta">
           <h2 class="sheet-title" id="detailBoxTitle">收纳箱</h2>
-          <div class="detail-sub" id="detailBoxSub">区域 · 0 项物品</div>
+          <div class="detail-sub" id="detailBoxSub">书房</div>
         </div>
       </div>
       <div class="sheet-header-actions">
-        <button type="button" class="icon-btn icon-btn-sm" id="detailEditBoxBtn" aria-label="编辑收纳位" title="编辑收纳位">
+        <button type="button" class="icon-btn icon-btn-sm" id="detailEditBoxBtn" aria-label="编辑收纳位">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 20h9"/>
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" id="detailDeleteBoxBtn" aria-label="删除收纳位">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
           </svg>
         </button>
         <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
@@ -181,53 +377,26 @@
       </div>
     </div>
 
-    <div class="sheet-body detail-body">
-      <!-- Rapid Add Item Form inside the Container -->
-      <form class="inline-add-form" id="detailAddItemForm">
-        <div class="inline-add-row">
-          <input
-            type="text"
-            id="detailItemNameInput"
-            class="field-input"
-            placeholder="输入物品名（顿号/逗号可一次加多个，支持 电池*8）"
-            autocomplete="off"
-            enterkeyhint="done"
-          />
-          <button type="submit" class="btn btn-primary btn-add-inline">添加</button>
-        </div>
-        <div class="inline-add-options">
-          <div class="qty-mini">
-            <span class="qty-mini-label">数量</span>
-            <button type="button" class="qty-btn" id="detailQtyMinus" aria-label="减少数量">−</button>
-            <span class="qty-val" id="detailQtyVal">1</span>
-            <button type="button" class="qty-btn" id="detailQtyPlus" aria-label="增加数量">+</button>
-          </div>
-          <input
-            type="text"
-            id="detailItemNoteInput"
-            class="field-input field-input-sm"
-            placeholder="物品备注（选填，如颜色/型号/配件）"
-            autocomplete="off"
-          />
-        </div>
-      </form>
-
-      <!-- Items List Header -->
+    <div class="sheet-body detail-body form-stack">
       <div class="detail-items-header">
-        <span id="detailItemsCount">收纳物品 (0)</span>
-        <span class="detail-items-tip">点圆圈标记已取出 · 点名称编辑或移位</span>
+        <span id="detailItemsCount">物品 (0)</span>
       </div>
-
-      <!-- Items List -->
       <div class="detail-items-list" id="detailItemsList"></div>
+      <button type="button" class="add-box-dashed-card" id="openNewItemBtn">
+        <span aria-hidden="true">＋</span>
+        <span>添加物品</span>
+      </button>
     </div>
   </section>
 
-  <!-- Sheet 2: Create / Edit Storage Container -->
-  <section class="sheet sheet-tall hidden" id="boxFormSheet" role="dialog" aria-modal="true" aria-labelledby="boxFormTitle">
+  <!-- Box Form (Create / Edit — Fixed Auto-Increment Code) -->
+  <section class="sheet hidden" id="boxFormSheet" role="dialog" aria-modal="true" aria-labelledby="boxFormTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="boxFormTitle">新建收纳位</h2>
+      <div class="sheet-header-left">
+        <span class="box-code-badge" id="boxFormCodeBadge">#01</span>
+        <h2 class="sheet-title" id="boxFormTitle">新建收纳位</h2>
+      </div>
       <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"/>
@@ -235,287 +404,292 @@
       </button>
     </div>
 
-    <form class="sheet-body form-stack" id="boxForm">
-      <input type="hidden" id="boxFormId" />
+    <div class="sheet-body">
+      <form id="boxForm" class="form-stack">
+        <input type="hidden" id="boxFormId" />
 
-      <div class="form-field">
-        <label class="field-label" for="boxCodeInput">位置编号 <span class="req">*</span></label>
-        <input type="text" id="boxCodeInput" class="field-input field-input-bold" placeholder="如 01、02、A1" required maxlength="16" autocomplete="off" />
-      </div>
-
-      <div class="form-field">
-        <div class="field-label-row">
-          <label class="field-label">容器类型 <span class="req">*</span></label>
-          <button type="button" class="mini-link-btn" id="toggleCustomTypeBtn">+ 自定义容器</button>
-        </div>
-        <div class="choice-grid" id="boxContainerTypeChoices"></div>
-
-        <!-- Inline Custom Container Type Creator -->
-        <div class="custom-type-box hidden" id="customTypeBox">
-          <div class="emoji-picker" id="customTypeEmojiPicker"></div>
-          <div class="inline-add-row">
-            <input type="text" id="customTypeLabelInput" class="field-input field-input-sm" placeholder="输入新容器类型（如：工具箱、鞋柜）" maxlength="12" autocomplete="off" />
-            <button type="button" class="btn btn-secondary btn-add-inline" id="confirmCustomTypeBtn">添加</button>
+        <div class="form-field">
+          <div class="field-label-row">
+            <label class="field-label">容器类型</label>
+            <button type="button" class="mini-link-btn" id="toggleCustomTypeBtn">＋ 自定义</button>
           </div>
-        </div>
-      </div>
+          <div class="choice-grid" id="boxContainerTypeChoices"></div>
 
-      <div class="form-field">
-        <label class="field-label">所属区域 <span class="req">*</span></label>
-        <div class="choice-grid" id="boxRoomChoices"></div>
-      </div>
-
-      <div class="form-field">
-        <label class="field-label" for="boxNoteInput">位置备注（用于区分同类容器）</label>
-        <input type="text" id="boxNoteInput" class="field-input" placeholder="如：靠窗左侧、顶层最右、黑色拉杆箱" maxlength="80" autocomplete="off" />
-      </div>
-
-      <div class="form-field" id="boxInitialItemsField">
-        <label class="field-label" for="boxInitialItemsInput">顺便录入首批物品（选填）</label>
-        <textarea id="boxInitialItemsInput" class="field-textarea" rows="2" placeholder="如：吹风机、备用电池*8、插线板（用顿号、逗号或换行分隔）"></textarea>
-      </div>
-
-      <div class="form-actions">
-        <button type="button" class="btn btn-danger-ghost hidden" id="deleteBoxBtn">删除收纳位</button>
-        <button type="submit" class="btn btn-primary btn-block" id="boxFormSubmitBtn">保存收纳位</button>
-      </div>
-    </form>
-  </section>
-
-  <!-- Sheet 3: Edit / Move Item (Two-Step Room -> Container Selector) -->
-  <section class="sheet hidden" id="itemEditSheet" role="dialog" aria-modal="true" aria-labelledby="itemEditTitle">
-    <div class="sheet-handle"></div>
-    <div class="sheet-header">
-      <h2 class="sheet-title" id="itemEditTitle">编辑物品</h2>
-      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-
-    <form class="sheet-body form-stack" id="itemEditForm">
-      <input type="hidden" id="editItemId" />
-
-      <div class="form-field">
-        <label class="field-label" for="editItemNameInput">物品名称 <span class="req">*</span></label>
-        <input type="text" id="editItemNameInput" class="field-input" required maxlength="60" autocomplete="off" />
-      </div>
-
-      <div class="form-row-2">
-        <div class="form-field">
-          <label class="field-label">数量</label>
-          <div class="qty-control">
-            <button type="button" class="qty-btn" id="editItemQtyMinus" aria-label="减少">−</button>
-            <span class="qty-val" id="editItemQtyVal">1</span>
-            <button type="button" class="qty-btn" id="editItemQtyPlus" aria-label="增加">+</button>
-          </div>
-        </div>
-        <div class="form-field form-field-grow">
-          <label class="field-label" for="editItemNoteInput">物品备注（选填）</label>
-          <input type="text" id="editItemNoteInput" class="field-input" placeholder="颜色、型号、配件等" maxlength="80" autocomplete="off" />
-        </div>
-      </div>
-
-      <!-- Two-step linked move selector: 1. Room -> 2. Box -->
-      <div class="move-box-panel">
-        <div class="move-box-title">移动位置</div>
-        <div class="form-field">
-          <label class="field-label" for="editItemRoomSelect">1. 选择所属区域</label>
-          <select id="editItemRoomSelect" class="field-select"></select>
-        </div>
-        <div class="form-field">
-          <label class="field-label" for="editItemBoxSelect">2. 选择该区域下的收纳位</label>
-          <select id="editItemBoxSelect" class="field-select"></select>
-          <div class="move-box-empty hidden" id="editItemBoxEmpty">该区域下暂无收纳位，请先切换其他区域或新建收纳位</div>
-        </div>
-      </div>
-
-      <div class="form-actions">
-        <button type="button" class="btn btn-danger-ghost" id="deleteItemBtn">删除物品</button>
-        <button type="submit" class="btn btn-primary btn-block" id="saveItemBtn">保存修改</button>
-      </div>
-    </form>
-  </section>
-
-  <!-- Sheet 4: Manage Rooms -->
-  <section class="sheet hidden" id="roomsSheet" role="dialog" aria-modal="true" aria-labelledby="roomsSheetTitle">
-    <div class="sheet-handle"></div>
-    <div class="sheet-header">
-      <h2 class="sheet-title" id="roomsSheetTitle">区域管理</h2>
-      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-
-    <div class="sheet-body form-stack">
-      <form class="add-room-form" id="addRoomForm">
-        <div class="emoji-picker" id="roomEmojiPicker"></div>
-        <div class="inline-add-row">
-          <input type="text" id="newRoomNameInput" class="field-input" placeholder="输入新区域（如：衣帽间、车后备箱、工位）" maxlength="12" required autocomplete="off" />
-          <button type="submit" class="btn btn-primary btn-add-inline">添加</button>
-        </div>
-      </form>
-      <div class="rooms-manage-list" id="roomsManageList"></div>
-    </div>
-  </section>
-
-  <!-- Sheet 5: Minimal JSON Backup & Restore -->
-  <section class="sheet hidden" id="backupSheet" role="dialog" aria-modal="true" aria-labelledby="backupSheetTitle">
-    <div class="sheet-handle"></div>
-    <div class="sheet-header">
-      <h2 class="sheet-title" id="backupSheetTitle">数据备份</h2>
-      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-
-    <div class="sheet-body form-stack">
-      <p class="backup-simple-desc">仅保留标准 JSON 备份格式。导入时会直接覆盖当前空间的全部收纳位与物品。</p>
-      <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
-      <div class="backup-simple-actions">
-        <button type="button" class="backup-big-card" id="exportJsonFileBtn">
-          <span class="backup-big-icon">📤</span>
-          <span class="backup-big-title">导出 JSON</span>
-          <span class="backup-big-sub">下载当前空间完整备份</span>
-        </button>
-        <button type="button" class="backup-big-card" id="importJsonFileBtn">
-          <span class="backup-big-icon">📥</span>
-          <span class="backup-big-title">导入 JSON</span>
-          <span class="backup-big-sub">选择文件并覆盖当前空间</span>
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <!-- Sheet 6: Space & Sharing Management (Decoupled from Account Settings) -->
-  <section class="sheet sheet-tall hidden" id="spaceSheet" role="dialog" aria-modal="true" aria-labelledby="spaceSheetTitle">
-    <div class="sheet-handle"></div>
-    <div class="sheet-header">
-      <h2 class="sheet-title" id="spaceSheetTitle">收纳空间与共享</h2>
-      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-
-    <div class="sheet-body form-stack">
-      <!-- My Spaces List -->
-      <div class="backup-group">
-        <div class="section-row-head">
-          <h3 class="backup-group-title">我的空间</h3>
-          <button type="button" class="mini-link-btn" id="createNewSpaceBtn">+ 新建空间</button>
-        </div>
-        <div class="space-list" id="mySpacesList"></div>
-      </div>
-
-      <!-- Current Space Sharing Card -->
-      <div class="sync-card">
-        <div class="sync-card-top">
-          <div class="sync-card-head">
-            <div class="sync-card-title-row">
-              <span class="sync-card-title" id="syncSpaceName">我的收纳</span>
-              <span class="role-badge hidden" id="syncSpaceRoleBadge">我的空间</span>
+          <div class="custom-type-box hidden" id="customTypeBox">
+            <div class="emoji-picker" id="customTypeEmojiPicker"></div>
+            <div class="inline-add-row">
+              <input type="text" id="customTypeLabelInput" class="field-input field-input-sm" placeholder="容器名称" maxlength="12" />
+              <button type="button" class="btn btn-primary btn-add-inline" id="confirmCustomTypeBtn">添加</button>
             </div>
-            <div class="sync-card-desc" id="syncStatusDesc">已实时同步至云端数据库</div>
-          </div>
-          <button type="button" class="mini-pill-btn" id="manualSyncBtn">🔄 刷新</button>
-        </div>
-
-        <div class="sync-code-box">
-          <div>
-            <div class="sync-code-label">6 位分享同步码</div>
-            <div class="sync-code-val" id="syncCodeDisplay">------</div>
-          </div>
-          <div class="sync-code-actions">
-            <button type="button" class="mini-pill-btn" id="copySyncCodeBtn">复制</button>
-            <button type="button" class="mini-pill-btn hidden" id="rotateCodeBtn" title="重置同步码，旧链接将失效">重置</button>
           </div>
         </div>
 
-        <div class="share-toggle-row hidden" id="shareToggleRow">
-          <div class="share-toggle-text">
-            <div class="share-toggle-title">允许他人通过同步码/链接加入</div>
-            <div class="share-toggle-desc" id="shareToggleDesc">开启后，收到同步码或链接的人可协作编辑</div>
+        <div class="form-field">
+          <label class="field-label">所属区域</label>
+          <div class="choice-grid" id="boxRoomChoices"></div>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="boxNoteInput">位置备注</label>
+          <input type="text" id="boxNoteInput" class="field-input" placeholder="如：靠窗左侧、书桌下层" maxlength="80" />
+        </div>
+
+        <div class="form-field" id="boxInitialItemsField">
+          <label class="field-label" for="boxInitialItemsInput">初始物品</label>
+          <textarea id="boxInitialItemsInput" class="field-textarea" rows="3" placeholder="如：充电线、充电宝*2"></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">保存</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ==================== LEVEL 4: ITEM (VIEW / EDIT) ==================== -->
+
+  <!-- Item Detail (Pure View) -->
+  <section class="sheet hidden" id="itemDetailSheet" role="dialog" aria-modal="true" aria-labelledby="itemDetailTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="itemDetailTitle">物品</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <div class="item-view-hero">
+        <div class="item-view-title-row">
+          <h3 class="item-view-name" id="itemViewName"></h3>
+          <span class="item-qty-badge" id="itemViewQty">×1</span>
+        </div>
+        <span class="item-status-pill hidden" id="itemViewUnpackedBadge">已取出</span>
+      </div>
+
+      <div class="item-view-loc-card">
+        <div class="item-view-loc-top">
+          <span class="search-hit-region-badge" id="itemViewRoomBadge">🧭 自由区域</span>
+          <button type="button" class="mini-link-btn" id="itemViewGotoBoxBtn">查看收纳位 ›</button>
+        </div>
+        <div class="item-view-loc-box" id="itemViewBoxLine"></div>
+      </div>
+
+      <div class="item-view-note-card hidden" id="itemViewNoteCard">
+        <div class="item-view-note-label">备注</div>
+        <div class="item-view-note-text" id="itemViewNoteText"></div>
+      </div>
+
+      <div class="sheet-footer-actions">
+        <button type="button" class="btn btn-primary" id="itemViewEditBtn">编辑</button>
+        <button type="button" class="btn btn-danger-ghost" id="itemViewDeleteBtn">删除</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Item Form (Create / Edit + Two-Step Move) -->
+  <section class="sheet hidden" id="itemFormSheet" role="dialog" aria-modal="true" aria-labelledby="itemFormTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="itemFormTitle">编辑物品</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="sheet-body">
+      <form id="itemForm" class="form-stack">
+        <input type="hidden" id="itemFormId" />
+        <input type="hidden" id="itemFormMode" value="edit" />
+
+        <div class="form-field">
+          <label class="field-label" for="itemFormNameInput">物品名称</label>
+          <input type="text" id="itemFormNameInput" class="field-input" required maxlength="120" placeholder="输入物品名称" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label class="field-label">数量</label>
+            <div class="qty-control">
+              <button type="button" class="qty-btn" id="itemFormQtyMinus" aria-label="减少">−</button>
+              <span class="qty-val" id="itemFormQtyVal">1</span>
+              <button type="button" class="qty-btn" id="itemFormQtyPlus" aria-label="增加">＋</button>
+            </div>
           </div>
-          <label class="switch-toggle">
-            <input type="checkbox" id="shareEnabledCheckbox" checked />
+          <div class="form-field form-field-grow">
+            <label class="field-label" for="itemFormNoteInput">备注</label>
+            <input type="text" id="itemFormNoteInput" class="field-input" placeholder="选填" maxlength="200" />
+          </div>
+        </div>
+
+        <div class="section-card-row hidden" id="itemFormUnpackedRow">
+          <span class="field-label">已取出</span>
+          <label class="switch-toggle" aria-label="已取出">
+            <input type="checkbox" id="itemFormUnpackedCheckbox" />
             <span class="switch-slider"></span>
           </label>
         </div>
 
-        <div class="share-actions-row">
-          <button type="button" class="btn btn-primary btn-block" id="copyShareLinkBtn">🔗 复制分享链接</button>
-          <button type="button" class="btn btn-secondary hidden" id="nativeShareBtn" aria-label="系统分享">📤 分享</button>
+        <!-- Two-step linked move selector (Edit mode only) -->
+        <div class="move-box-panel hidden" id="itemFormMovePanel">
+          <div class="move-box-title">位置</div>
+          <div class="form-field">
+            <label class="field-label" for="editItemRoomSelect">区域</label>
+            <select id="editItemRoomSelect" class="field-select"></select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="editItemBoxSelect">收纳位</label>
+            <select id="editItemBoxSelect" class="field-select"></select>
+            <div class="move-box-empty hidden" id="editItemBoxEmpty">该区域暂无收纳位</div>
+          </div>
         </div>
-      </div>
 
-      <!-- Rename Current Space -->
-      <div class="backup-group">
-        <h3 class="backup-group-title">重命名当前空间</h3>
-        <form class="inline-add-row" id="renameSpaceForm">
-          <input type="text" id="renameSpaceInput" class="field-input" placeholder="如：家里收纳、2026 搬家、办公室" maxlength="24" autocomplete="off" />
-          <button type="submit" class="btn btn-secondary btn-add-inline">改名</button>
-        </form>
-      </div>
-
-      <!-- Join Space by Code -->
-      <div class="backup-group">
-        <h3 class="backup-group-title">加入他人共享空间</h3>
-        <form class="inline-add-row" id="joinSpaceForm">
-          <input type="text" id="joinCodeInput" class="field-input" placeholder="输入 6 位同步码（如 K8M3P9）" maxlength="12" autocomplete="off" />
-          <button type="submit" class="btn btn-secondary btn-add-inline">加入</button>
-        </form>
-      </div>
+        <button type="submit" class="btn btn-primary btn-block" id="saveItemBtn">保存</button>
+      </form>
     </div>
   </section>
 
-  <!-- Sheet 7: Account Settings (Clean & Dedicated) -->
-  <section class="sheet hidden" id="accountSheet" role="dialog" aria-modal="true" aria-labelledby="accountSheetTitle">
+  <!-- ==================== SETTINGS (ACCOUNT / PASSWORD / BACKUP / LOGOUT) ==================== -->
+
+  <!-- Settings Menu -->
+  <section class="sheet hidden" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsSheetTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="accountSheetTitle">账号设置</h2>
+      <h2 class="sheet-title" id="settingsSheetTitle">设置</h2>
       <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"/>
         </svg>
       </button>
     </div>
-
     <div class="sheet-body form-stack">
-      <div class="account-card account-card-authed">
-        <div class="account-user-row">
-          <div class="account-user-info">
-            <div class="account-avatar" id="authUserAvatar">U</div>
-            <div class="account-user-meta">
-              <div class="account-username" id="authUsernameDisplay">用户</div>
-              <div class="account-user-sub">已登录 · 数据云端实时同步</div>
-            </div>
-          </div>
+      <div class="account-profile-card">
+        <div class="account-avatar" id="authUserAvatar">U</div>
+        <div class="account-user-meta">
+          <div class="account-username" id="authUsernameDisplay">用户</div>
         </div>
       </div>
 
-      <form class="form-stack" id="changePwdForm">
-        <h3 class="backup-group-title">修改密码</h3>
-        <input type="password" id="currentPwdInput" class="field-input" placeholder="当前密码" required autocomplete="current-password" />
-        <input type="password" id="newPwdInput" class="field-input" placeholder="新密码（至少 4 位）" required minlength="4" maxlength="64" autocomplete="new-password" />
-        <button type="submit" class="btn btn-secondary btn-block">确认修改密码</button>
-      </form>
+      <div class="settings-menu">
+        <button type="button" class="settings-menu-row" id="openPasswordBtn">
+          <span class="settings-menu-left">
+            <span class="settings-menu-icon" aria-hidden="true">🔑</span>
+            <span>修改密码</span>
+          </span>
+          <span class="settings-menu-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="settings-menu-row" id="openBackupFromSettingsBtn">
+          <span class="settings-menu-left">
+            <span class="settings-menu-icon" aria-hidden="true">⇄</span>
+            <span>数据备份</span>
+          </span>
+          <span class="settings-menu-chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
 
-      <div class="account-logout-wrap">
-        <button type="button" class="btn btn-danger-ghost btn-block" id="logoutBtn">退出当前账号</button>
+      <div class="danger-zone">
+        <button type="button" class="btn btn-danger-ghost btn-block" id="logoutBtn">退出登录</button>
       </div>
     </div>
   </section>
 
-  <!-- Toast -->
+  <!-- Change Password -->
+  <section class="sheet hidden" id="passwordSheet" role="dialog" aria-modal="true" aria-labelledby="passwordSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="passwordBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="passwordSheetTitle">修改密码</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="changePwdForm" class="form-stack">
+        <div class="form-field">
+          <label class="field-label" for="currentPwdInput">当前密码</label>
+          <div class="pwd-input-wrap">
+            <input type="password" id="currentPwdInput" class="field-input" required autocomplete="current-password" />
+            <button type="button" class="pwd-eye-btn" data-toggle-pwd="currentPwdInput" aria-label="显示密码">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="newPwdInput">新密码</label>
+          <div class="pwd-input-wrap">
+            <input type="password" id="newPwdInput" class="field-input" placeholder="至少 4 位" minlength="4" maxlength="64" required autocomplete="new-password" />
+            <button type="button" class="pwd-eye-btn" data-toggle-pwd="newPwdInput" aria-label="显示密码">
+              <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
+                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
+                <line x1="2" y1="2" x2="22" y2="22"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">保存</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Data Backup (JSON Only) -->
+  <section class="sheet hidden" id="backupSheet" role="dialog" aria-modal="true" aria-labelledby="backupSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="backupBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="backupSheetTitle">数据备份</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="backup-simple-actions">
+        <button type="button" class="backup-big-card" id="exportJsonBtn">
+          <span class="backup-big-icon">📤</span>
+          <span class="backup-big-title">导出 JSON</span>
+        </button>
+        <button type="button" class="backup-big-card" id="importFileBtn">
+          <span class="backup-big-icon">📥</span>
+          <span class="backup-big-title">导入 JSON</span>
+        </button>
+      </div>
+      <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+    </div>
+  </section>
+
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

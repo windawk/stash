@@ -11,4 +11,6 @@ public interface SpaceMemberDAO {
     int insert(SpaceMemberDO member);
 
     int deleteByUserAndSpace(@Param("userId") String userId, @Param("spaceId") String spaceId);
+
+    int deleteBySpaceId(@Param("spaceId") String spaceId);
 }

@@ -261,6 +261,30 @@ class StashApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true));
 
+        // Non-owner cannot delete Alice's space -> 403
+        mockMvc.perform(delete("/api/spaces/" + spaceCode)
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isForbidden());
+
+        // Owner deletes their own secondary space -> 200 & 404 afterwards
+        MvcResult extraSpaceRes = mockMvc.perform(post("/api/spaces")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "待删空间"))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String extraCode = objectMapper.readTree(extraSpaceRes.getResponse().getContentAsString())
+                .get("space").get("code").asText();
+
+        mockMvc.perform(delete("/api/spaces/" + extraCode)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+
+        mockMvc.perform(get("/api/spaces/" + extraCode)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isNotFound());
+
         // 6. Delete item/box, change password, logout, re-login
         mockMvc.perform(delete("/api/spaces/" + spaceCode + "/items/item_01")
                         .header("Authorization", "Bearer " + tokenA))

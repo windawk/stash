@@ -19,4 +19,9 @@
         WHERE user_id = #{userId} AND space_id = #{spaceId}
     </delete>
 
+    <delete id="deleteBySpaceId">
+        DELETE FROM space_members
+        WHERE space_id = #{spaceId}
+    </delete>
+
 </mapper>

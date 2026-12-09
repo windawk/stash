@@ -26,6 +26,8 @@ public interface SpaceFacade {
 
     LeaveSpaceResult leaveSpace(String code, AuthUserDTO authUser);
 
+    LeaveSpaceResult deleteSpace(String code, AuthUserDTO authUser);
+
     ShareUpdateResult updateShare(String code, ShareUpdateRequest request, AuthUserDTO authUser);
 
     RenameSpaceResult renameSpace(String code, String name, AuthUserDTO authUser);

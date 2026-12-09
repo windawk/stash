@@ -79,6 +79,13 @@ public class SpaceController {
         return ok(spaceFacade.leaveSpace(code, resolveUser(authorization)));
     }
 
+    @DeleteMapping("/{code}")
+    public ResponseEntity<LeaveSpaceResult> deleteSpace(
+            @PathVariable("code") String code,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return ok(spaceFacade.deleteSpace(code, resolveUser(authorization)));
+    }
+
     @PatchMapping("/{code}/share")
     public ResponseEntity<ShareUpdateResult> updateShare(
             @PathVariable("code") String code,

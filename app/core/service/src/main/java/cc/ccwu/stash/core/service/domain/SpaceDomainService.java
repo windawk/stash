@@ -192,6 +192,14 @@ public class SpaceDomainService {
     }
 
     @Transactional
+    public void deleteSpace(String spaceId) {
+        spaceRepository.deleteItemsBySpaceId(spaceId);
+        spaceRepository.deleteBoxesBySpaceId(spaceId);
+        spaceRepository.deleteMembershipsBySpaceId(spaceId);
+        spaceRepository.deleteSpaceById(spaceId);
+    }
+
+    @Transactional
     public void batchUpsertItems(String spaceId, List<ItemModel> items, long now) {
         Set<String> touchedBoxes = new HashSet<>();
         if (items != null) {

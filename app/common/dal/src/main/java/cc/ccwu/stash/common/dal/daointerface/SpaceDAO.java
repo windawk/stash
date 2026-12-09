@@ -40,4 +40,6 @@ public interface SpaceDAO {
                                @Param("expectedVersion") Long expectedVersion);
 
     int touchSpace(@Param("id") String id, @Param("clearSample") boolean clearSample, @Param("updatedAt") long updatedAt);
+
+    int deleteById(@Param("id") String id);
 }

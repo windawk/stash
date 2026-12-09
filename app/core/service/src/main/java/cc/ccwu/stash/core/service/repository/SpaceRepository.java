@@ -115,6 +115,14 @@ public class SpaceRepository {
         spaceMemberDAO.deleteByUserAndSpace(userId, spaceId);
     }
 
+    public void deleteMembershipsBySpaceId(String spaceId) {
+        spaceMemberDAO.deleteBySpaceId(spaceId);
+    }
+
+    public void deleteSpaceById(String spaceId) {
+        spaceDAO.deleteById(spaceId);
+    }
+
     public List<BoxModel> findBoxesBySpaceId(String spaceId) {
         List<BoxDO> rows = boxDAO.selectBySpaceId(spaceId);
         return rows.stream().map(converter::toModel).toList();

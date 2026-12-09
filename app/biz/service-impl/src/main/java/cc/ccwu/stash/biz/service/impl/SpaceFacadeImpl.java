@@ -129,6 +129,23 @@ public class SpaceFacadeImpl implements SpaceFacade {
 
     @Override
     @Transactional
+    public LeaveSpaceResult deleteSpace(String code, AuthUserDTO authUser) {
+        return serviceTemplate.execute("space.delete", () -> {
+            AuthUserDTO user = requireAuthUser(authUser);
+            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            if (!access.space().isOwnedBy(user.id(), access.membership())) {
+                throw new BizException(ErrorCodeEnum.FORBIDDEN, "仅空间拥有者可删除空间");
+            }
+            spaceDomainService.deleteSpace(access.space().getId());
+
+            LeaveSpaceResult result = new LeaveSpaceResult();
+            result.setSpaces(SpaceFacadeConverter.toSummaryDTOs(spaceDomainService.listUserSpaces(user.id())));
+            return result;
+        });
+    }
+
+    @Override
+    @Transactional
     public ShareUpdateResult updateShare(String code, ShareUpdateRequest req, AuthUserDTO authUser) {
         return serviceTemplate.execute("space.updateShare", () -> {
             AuthUserDTO user = requireAuthUser(authUser);

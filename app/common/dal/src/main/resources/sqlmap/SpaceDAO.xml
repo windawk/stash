@@ -88,4 +88,8 @@
         WHERE id = #{id}
     </update>
 
+    <delete id="deleteById">
+        DELETE FROM spaces WHERE id = #{id}
+    </delete>
+
 </mapper>
