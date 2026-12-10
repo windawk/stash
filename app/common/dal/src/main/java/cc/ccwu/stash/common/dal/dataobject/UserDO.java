@@ -1,19 +1,32 @@
 package cc.ccwu.stash.common.dal.dataobject;
 
+import java.time.LocalDateTime;
+
 public class UserDO {
-    private String id;
+    private Long id;
+    private String userId;
     private String username;
     private String usernameLower;
     private String passwordHash;
-    private long createdAt;
-    private long updatedAt;
+    private int isDeleted;
+    private long deleteVersion;
+    private LocalDateTime gmtCreate;
+    private LocalDateTime gmtModified;
 
-    public String getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(String id) {
+    public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
     public String getUsername() {
@@ -40,19 +53,35 @@ public class UserDO {
         this.passwordHash = passwordHash;
     }
 
-    public long getCreatedAt() {
-        return createdAt;
+    public int getIsDeleted() {
+        return isDeleted;
     }
 
-    public void setCreatedAt(long createdAt) {
-        this.createdAt = createdAt;
+    public void setIsDeleted(int isDeleted) {
+        this.isDeleted = isDeleted;
     }
 
-    public long getUpdatedAt() {
-        return updatedAt;
+    public long getDeleteVersion() {
+        return deleteVersion;
     }
 
-    public void setUpdatedAt(long updatedAt) {
-        this.updatedAt = updatedAt;
+    public void setDeleteVersion(long deleteVersion) {
+        this.deleteVersion = deleteVersion;
+    }
+
+    public LocalDateTime getGmtCreate() {
+        return gmtCreate;
+    }
+
+    public void setGmtCreate(LocalDateTime gmtCreate) {
+        this.gmtCreate = gmtCreate;
+    }
+
+    public LocalDateTime getGmtModified() {
+        return gmtModified;
+    }
+
+    public void setGmtModified(LocalDateTime gmtModified) {
+        this.gmtModified = gmtModified;
     }
 }

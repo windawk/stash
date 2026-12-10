@@ -5,9 +5,22 @@ import cc.ccwu.stash.common.dal.dataobject.UserDO;
 import cc.ccwu.stash.core.model.SessionModel;
 import cc.ccwu.stash.core.model.UserModel;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+
 public final class UserDalConverter {
 
     private UserDalConverter() {
+    }
+
+    public static LocalDateTime toUtcDateTime(long epochMs) {
+        long safeMs = epochMs > 0 ? epochMs : System.currentTimeMillis();
+        return Instant.ofEpochMilli(safeMs).atOffset(ZoneOffset.UTC).toLocalDateTime();
+    }
+
+    public static long toEpochMillis(LocalDateTime dateTime) {
+        return dateTime == null ? System.currentTimeMillis() : dateTime.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 
     public static UserModel toModel(UserDO row) {
@@ -15,12 +28,12 @@ public final class UserDalConverter {
             return null;
         }
         UserModel model = new UserModel();
-        model.setId(row.getId());
+        model.setId(row.getUserId());
         model.setUsername(row.getUsername());
         model.setUsernameLower(row.getUsernameLower());
         model.setPasswordHash(row.getPasswordHash());
-        model.setCreatedAt(row.getCreatedAt());
-        model.setUpdatedAt(row.getUpdatedAt());
+        model.setCreatedAt(toEpochMillis(row.getGmtCreate()));
+        model.setUpdatedAt(toEpochMillis(row.getGmtModified()));
         return model;
     }
 
@@ -29,12 +42,12 @@ public final class UserDalConverter {
             return null;
         }
         UserDO row = new UserDO();
-        row.setId(model.getId());
+        row.setUserId(model.getId());
         row.setUsername(model.getUsername());
         row.setUsernameLower(model.getUsernameLower());
         row.setPasswordHash(model.getPasswordHash());
-        row.setCreatedAt(model.getCreatedAt());
-        row.setUpdatedAt(model.getUpdatedAt());
+        row.setGmtCreate(toUtcDateTime(model.getCreatedAt()));
+        row.setGmtModified(toUtcDateTime(model.getUpdatedAt()));
         return row;
     }
 
@@ -46,8 +59,8 @@ public final class UserDalConverter {
         model.setTokenHash(row.getTokenHash());
         model.setUserId(row.getUserId());
         model.setUsername(row.getUsername());
-        model.setCreatedAt(row.getCreatedAt());
-        model.setExpiresAt(row.getExpiresAt());
+        model.setCreatedAt(toEpochMillis(row.getGmtCreate()));
+        model.setExpiresAt(toEpochMillis(row.getExpiresAt()));
         return model;
     }
 
@@ -59,8 +72,10 @@ public final class UserDalConverter {
         row.setTokenHash(model.getTokenHash());
         row.setUserId(model.getUserId());
         row.setUsername(model.getUsername());
-        row.setCreatedAt(model.getCreatedAt());
-        row.setExpiresAt(model.getExpiresAt());
+        LocalDateTime created = toUtcDateTime(model.getCreatedAt());
+        row.setGmtCreate(created);
+        row.setGmtModified(created);
+        row.setExpiresAt(toUtcDateTime(model.getExpiresAt()));
         return row;
     }
 }

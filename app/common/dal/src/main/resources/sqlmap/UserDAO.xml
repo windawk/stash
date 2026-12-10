@@ -7,27 +7,27 @@
         SELECT 1
     </select>
 
-    <select id="selectById" resultType="cc.ccwu.stash.common.dal.dataobject.UserDO">
-        SELECT id, username, username_lower, password_hash, created_at, updated_at
-        FROM users
-        WHERE id = #{id}
+    <select id="selectByUserId" resultType="cc.ccwu.stash.common.dal.dataobject.UserDO">
+        SELECT id, user_id, username, username_lower, password_hash, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_user
+        WHERE user_id = #{userId} AND is_deleted = 0
     </select>
 
     <select id="selectByUsernameLower" resultType="cc.ccwu.stash.common.dal.dataobject.UserDO">
-        SELECT id, username, username_lower, password_hash, created_at, updated_at
-        FROM users
-        WHERE username_lower = #{usernameLower}
+        SELECT id, user_id, username, username_lower, password_hash, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_user
+        WHERE username_lower = #{usernameLower} AND is_deleted = 0
     </select>
 
-    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.UserDO">
-        INSERT INTO users (id, username, username_lower, password_hash, created_at, updated_at)
-        VALUES (#{id}, #{username}, #{usernameLower}, #{passwordHash}, #{createdAt}, #{updatedAt})
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.UserDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_user (user_id, username, username_lower, password_hash, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{userId}, #{username}, #{usernameLower}, #{passwordHash}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
     <update id="updatePassword">
-        UPDATE users
-        SET password_hash = #{passwordHash}, updated_at = #{updatedAt}
-        WHERE id = #{id}
+        UPDATE stash_user
+        SET password_hash = #{passwordHash}, gmt_modified = #{gmtModified}
+        WHERE user_id = #{userId} AND is_deleted = 0
     </update>
 
 </mapper>

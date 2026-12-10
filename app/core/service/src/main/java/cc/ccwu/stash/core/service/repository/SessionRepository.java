@@ -23,10 +23,11 @@ public class SessionRepository {
     }
 
     public void deleteByTokenHash(String tokenHash) {
-        sessionDAO.deleteByTokenHash(tokenHash);
+        long now = System.currentTimeMillis();
+        sessionDAO.softDeleteByTokenHash(tokenHash, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public void deleteExpiredByUserId(String userId, long now) {
-        sessionDAO.deleteExpiredByUserId(userId, now);
+        sessionDAO.softDeleteExpiredByUserId(userId, UserDalConverter.toUtcDateTime(now), now);
     }
 }

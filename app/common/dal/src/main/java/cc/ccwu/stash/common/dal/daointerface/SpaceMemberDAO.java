@@ -4,13 +4,20 @@ import cc.ccwu.stash.common.dal.dataobject.SpaceMemberDO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
+
 @Mapper
 public interface SpaceMemberDAO {
     SpaceMemberDO selectByUserAndSpace(@Param("userId") String userId, @Param("spaceId") String spaceId);
 
     int insert(SpaceMemberDO member);
 
-    int deleteByUserAndSpace(@Param("userId") String userId, @Param("spaceId") String spaceId);
+    int softDeleteByUserAndSpace(@Param("userId") String userId,
+                                 @Param("spaceId") String spaceId,
+                                 @Param("deletedAt") long deletedAt,
+                                 @Param("gmtModified") LocalDateTime gmtModified);
 
-    int deleteBySpaceId(@Param("spaceId") String spaceId);
+    int softDeleteBySpaceId(@Param("spaceId") String spaceId,
+                            @Param("deletedAt") long deletedAt,
+                            @Param("gmtModified") LocalDateTime gmtModified);
 }

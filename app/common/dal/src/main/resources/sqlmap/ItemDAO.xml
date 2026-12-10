@@ -4,42 +4,49 @@
 <mapper namespace="cc.ccwu.stash.common.dal.daointerface.ItemDAO">
 
     <select id="selectBySpaceId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
-        SELECT id, space_id, box_id, name, qty, note, unpacked, created_at
-        FROM items
-        WHERE space_id = #{spaceId}
+        SELECT id, item_id, space_id, box_id, name, qty, note, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_item
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </select>
 
-    <select id="selectById" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
-        SELECT id, space_id, box_id, name, qty, note, unpacked, created_at
-        FROM items
-        WHERE id = #{id}
+    <select id="selectByItemId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        SELECT id, item_id, space_id, box_id, name, qty, note, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_item
+        WHERE item_id = #{itemId} AND is_deleted = 0
     </select>
 
-    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
-        INSERT INTO items (id, space_id, box_id, name, qty, note, unpacked, created_at)
-        VALUES (#{id}, #{spaceId}, #{boxId}, #{name}, #{qty}, #{note}, #{unpacked}, #{createdAt})
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_item (item_id, space_id, box_id, name, qty, note, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{itemId}, #{spaceId}, #{boxId}, #{name}, #{qty}, #{note}, #{isUnpacked}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
-    <update id="updateByIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
-        UPDATE items
+    <update id="updateByItemIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        UPDATE stash_item
         SET box_id = #{boxId},
             name = #{name},
             qty = #{qty},
             note = #{note},
-            unpacked = #{unpacked}
-        WHERE id = #{id} AND space_id = #{spaceId}
+            is_unpacked = #{isUnpacked},
+            gmt_modified = #{gmtModified}
+        WHERE item_id = #{itemId} AND space_id = #{spaceId} AND is_deleted = 0
     </update>
 
-    <delete id="deleteBySpaceId">
-        DELETE FROM items WHERE space_id = #{spaceId}
-    </delete>
+    <update id="softDeleteBySpaceId">
+        UPDATE stash_item
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
+    </update>
 
-    <delete id="deleteBySpaceAndBoxId">
-        DELETE FROM items WHERE space_id = #{spaceId} AND box_id = #{boxId}
-    </delete>
+    <update id="softDeleteBySpaceAndBoxId">
+        UPDATE stash_item
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND box_id = #{boxId} AND is_deleted = 0
+    </update>
 
-    <delete id="deleteBySpaceAndId">
-        DELETE FROM items WHERE space_id = #{spaceId} AND id = #{id}
-    </delete>
+    <update id="softDeleteBySpaceAndItemId">
+        UPDATE stash_item
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND item_id = #{itemId} AND is_deleted = 0
+    </update>
 
 </mapper>

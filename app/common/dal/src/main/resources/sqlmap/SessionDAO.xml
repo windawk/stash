@@ -4,23 +4,27 @@
 <mapper namespace="cc.ccwu.stash.common.dal.daointerface.SessionDAO">
 
     <select id="selectWithUserByTokenHash" resultType="cc.ccwu.stash.common.dal.dataobject.SessionDO">
-        SELECT s.token_hash, s.user_id, u.username, s.created_at, s.expires_at
-        FROM sessions s
-        JOIN users u ON u.id = s.user_id
-        WHERE s.token_hash = #{tokenHash}
+        SELECT s.id, s.token_hash, s.user_id, u.username, s.expires_at, s.is_deleted, s.delete_version, s.gmt_create, s.gmt_modified
+        FROM stash_session s
+        JOIN stash_user u ON u.user_id = s.user_id AND u.is_deleted = 0
+        WHERE s.token_hash = #{tokenHash} AND s.is_deleted = 0
     </select>
 
-    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.SessionDO">
-        INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
-        VALUES (#{tokenHash}, #{userId}, #{createdAt}, #{expiresAt})
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.SessionDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_session (token_hash, user_id, expires_at, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{tokenHash}, #{userId}, #{expiresAt}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
-    <delete id="deleteByTokenHash">
-        DELETE FROM sessions WHERE token_hash = #{tokenHash}
-    </delete>
+    <update id="softDeleteByTokenHash">
+        UPDATE stash_session
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE token_hash = #{tokenHash} AND is_deleted = 0
+    </update>
 
-    <delete id="deleteExpiredByUserId">
-        DELETE FROM sessions WHERE user_id = #{userId} AND expires_at &lt;= #{now}
-    </delete>
+    <update id="softDeleteExpiredByUserId">
+        UPDATE stash_session
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{nowTime}
+        WHERE user_id = #{userId} AND is_deleted = 0 AND expires_at &lt;= #{nowTime}
+    </update>
 
 </mapper>

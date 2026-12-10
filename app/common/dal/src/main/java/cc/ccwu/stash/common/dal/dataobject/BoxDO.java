@@ -1,24 +1,34 @@
 package cc.ccwu.stash.common.dal.dataobject;
 
+import java.time.LocalDateTime;
+
 public class BoxDO {
-    private String id;
+    private Long id;
+    private String boxId;
     private String spaceId;
     private String code;
-    private String name;
     private String containerType;
     private String roomId;
-    private String status;
-    private String tagsJson;
-    private String note;
-    private long createdAt;
-    private long updatedAt;
+    private String locationNote;
+    private int isDeleted;
+    private long deleteVersion;
+    private LocalDateTime gmtCreate;
+    private LocalDateTime gmtModified;
 
-    public String getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(String id) {
+    public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getBoxId() {
+        return boxId;
+    }
+
+    public void setBoxId(String boxId) {
+        this.boxId = boxId;
     }
 
     public String getSpaceId() {
@@ -37,14 +47,6 @@ public class BoxDO {
         this.code = code;
     }
 
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
     public String getContainerType() {
         return containerType;
     }
@@ -61,43 +63,43 @@ public class BoxDO {
         this.roomId = roomId;
     }
 
-    public String getStatus() {
-        return status;
+    public String getLocationNote() {
+        return locationNote;
     }
 
-    public void setStatus(String status) {
-        this.status = status;
+    public void setLocationNote(String locationNote) {
+        this.locationNote = locationNote;
     }
 
-    public String getTagsJson() {
-        return tagsJson;
+    public int getIsDeleted() {
+        return isDeleted;
     }
 
-    public void setTagsJson(String tagsJson) {
-        this.tagsJson = tagsJson;
+    public void setIsDeleted(int isDeleted) {
+        this.isDeleted = isDeleted;
     }
 
-    public String getNote() {
-        return note;
+    public long getDeleteVersion() {
+        return deleteVersion;
     }
 
-    public void setNote(String note) {
-        this.note = note;
+    public void setDeleteVersion(long deleteVersion) {
+        this.deleteVersion = deleteVersion;
     }
 
-    public long getCreatedAt() {
-        return createdAt;
+    public LocalDateTime getGmtCreate() {
+        return gmtCreate;
     }
 
-    public void setCreatedAt(long createdAt) {
-        this.createdAt = createdAt;
+    public void setGmtCreate(LocalDateTime gmtCreate) {
+        this.gmtCreate = gmtCreate;
     }
 
-    public long getUpdatedAt() {
-        return updatedAt;
+    public LocalDateTime getGmtModified() {
+        return gmtModified;
     }
 
-    public void setUpdatedAt(long updatedAt) {
-        this.updatedAt = updatedAt;
+    public void setGmtModified(LocalDateTime gmtModified) {
+        this.gmtModified = gmtModified;
     }
 }

@@ -5,41 +5,52 @@ import cc.ccwu.stash.common.dal.dataobject.UserSpaceSummaryDO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
 public interface SpaceDAO {
-    SpaceDO selectByCode(@Param("code") String code);
+    SpaceDO selectByShareCode(@Param("shareCode") String shareCode);
 
-    String selectIdByCode(@Param("code") String code);
+    String selectSpaceIdByShareCode(@Param("shareCode") String shareCode);
 
     List<UserSpaceSummaryDO> selectUserSpaces(@Param("userId") String userId);
 
     int insert(SpaceDO space);
 
-    int updateOwner(@Param("id") String id, @Param("ownerUserId") String ownerUserId, @Param("updatedAt") long updatedAt);
+    int updateOwner(@Param("spaceId") String spaceId,
+                    @Param("ownerUserId") String ownerUserId,
+                    @Param("gmtModified") LocalDateTime gmtModified);
 
-    int updateName(@Param("id") String id, @Param("name") String name, @Param("updatedAt") long updatedAt);
+    int updateName(@Param("spaceId") String spaceId,
+                   @Param("name") String name,
+                   @Param("gmtModified") LocalDateTime gmtModified);
 
-    int updateShare(@Param("id") String id,
-                    @Param("code") String code,
-                    @Param("shareEnabled") int shareEnabled,
-                    @Param("updatedAt") long updatedAt);
+    int updateShare(@Param("spaceId") String spaceId,
+                    @Param("shareCode") String shareCode,
+                    @Param("isShareEnabled") int isShareEnabled,
+                    @Param("gmtModified") LocalDateTime gmtModified);
 
-    int updateRooms(@Param("id") String id, @Param("roomsJson") String roomsJson, @Param("updatedAt") long updatedAt);
+    int updateRooms(@Param("spaceId") String spaceId,
+                    @Param("roomsJson") String roomsJson,
+                    @Param("gmtModified") LocalDateTime gmtModified);
 
-    int updateContainerTypes(@Param("id") String id,
+    int updateContainerTypes(@Param("spaceId") String spaceId,
                              @Param("containerTypesJson") String containerTypesJson,
-                             @Param("updatedAt") long updatedAt);
+                             @Param("gmtModified") LocalDateTime gmtModified);
 
-    int updateStateWithVersion(@Param("id") String id,
+    int updateStateWithVersion(@Param("spaceId") String spaceId,
                                @Param("roomsJson") String roomsJson,
                                @Param("containerTypesJson") String containerTypesJson,
                                @Param("isSample") int isSample,
-                               @Param("updatedAt") long updatedAt,
+                               @Param("gmtModified") LocalDateTime gmtModified,
                                @Param("expectedVersion") Long expectedVersion);
 
-    int touchSpace(@Param("id") String id, @Param("clearSample") boolean clearSample, @Param("updatedAt") long updatedAt);
+    int touchSpace(@Param("spaceId") String spaceId,
+                   @Param("clearSample") boolean clearSample,
+                   @Param("gmtModified") LocalDateTime gmtModified);
 
-    int deleteById(@Param("id") String id);
+    int softDeleteBySpaceId(@Param("spaceId") String spaceId,
+                            @Param("deletedAt") long deletedAt,
+                            @Param("gmtModified") LocalDateTime gmtModified);
 }

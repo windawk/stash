@@ -1,33 +1,46 @@
 package cc.ccwu.stash.common.dal.dataobject;
 
+import java.time.LocalDateTime;
+
 public class SpaceDO {
-    private String id;
-    private String code;
+    private Long id;
+    private String spaceId;
+    private String shareCode;
     private String name;
-    private String roomsJson;
-    private String containerTypesJson;
-    private int isSample;
     private String ownerUserId;
     private String ownerUsername;
-    private int shareEnabled;
+    private String roomsJson;
+    private String containerTypesJson;
+    private int isShareEnabled;
+    private int isSample;
     private long version;
-    private long createdAt;
-    private long updatedAt;
+    private int isDeleted;
+    private long deleteVersion;
+    private LocalDateTime gmtCreate;
+    private LocalDateTime gmtModified;
 
-    public String getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(String id) {
+    public void setId(Long id) {
         this.id = id;
     }
 
-    public String getCode() {
-        return code;
+    public String getSpaceId() {
+        return spaceId;
     }
 
-    public void setCode(String code) {
-        this.code = code;
+    public void setSpaceId(String spaceId) {
+        this.spaceId = spaceId;
+    }
+
+    public String getShareCode() {
+        return shareCode;
+    }
+
+    public void setShareCode(String shareCode) {
+        this.shareCode = shareCode;
     }
 
     public String getName() {
@@ -36,30 +49,6 @@ public class SpaceDO {
 
     public void setName(String name) {
         this.name = name;
-    }
-
-    public String getRoomsJson() {
-        return roomsJson;
-    }
-
-    public void setRoomsJson(String roomsJson) {
-        this.roomsJson = roomsJson;
-    }
-
-    public String getContainerTypesJson() {
-        return containerTypesJson;
-    }
-
-    public void setContainerTypesJson(String containerTypesJson) {
-        this.containerTypesJson = containerTypesJson;
-    }
-
-    public int getIsSample() {
-        return isSample;
-    }
-
-    public void setIsSample(int isSample) {
-        this.isSample = isSample;
     }
 
     public String getOwnerUserId() {
@@ -78,12 +67,36 @@ public class SpaceDO {
         this.ownerUsername = ownerUsername;
     }
 
-    public int getShareEnabled() {
-        return shareEnabled;
+    public String getRoomsJson() {
+        return roomsJson;
     }
 
-    public void setShareEnabled(int shareEnabled) {
-        this.shareEnabled = shareEnabled;
+    public void setRoomsJson(String roomsJson) {
+        this.roomsJson = roomsJson;
+    }
+
+    public String getContainerTypesJson() {
+        return containerTypesJson;
+    }
+
+    public void setContainerTypesJson(String containerTypesJson) {
+        this.containerTypesJson = containerTypesJson;
+    }
+
+    public int getIsShareEnabled() {
+        return isShareEnabled;
+    }
+
+    public void setIsShareEnabled(int isShareEnabled) {
+        this.isShareEnabled = isShareEnabled;
+    }
+
+    public int getIsSample() {
+        return isSample;
+    }
+
+    public void setIsSample(int isSample) {
+        this.isSample = isSample;
     }
 
     public long getVersion() {
@@ -94,19 +107,35 @@ public class SpaceDO {
         this.version = version;
     }
 
-    public long getCreatedAt() {
-        return createdAt;
+    public int getIsDeleted() {
+        return isDeleted;
     }
 
-    public void setCreatedAt(long createdAt) {
-        this.createdAt = createdAt;
+    public void setIsDeleted(int isDeleted) {
+        this.isDeleted = isDeleted;
     }
 
-    public long getUpdatedAt() {
-        return updatedAt;
+    public long getDeleteVersion() {
+        return deleteVersion;
     }
 
-    public void setUpdatedAt(long updatedAt) {
-        this.updatedAt = updatedAt;
+    public void setDeleteVersion(long deleteVersion) {
+        this.deleteVersion = deleteVersion;
+    }
+
+    public LocalDateTime getGmtCreate() {
+        return gmtCreate;
+    }
+
+    public void setGmtCreate(LocalDateTime gmtCreate) {
+        this.gmtCreate = gmtCreate;
+    }
+
+    public LocalDateTime getGmtModified() {
+        return gmtModified;
+    }
+
+    public void setGmtModified(LocalDateTime gmtModified) {
+        this.gmtModified = gmtModified;
     }
 }

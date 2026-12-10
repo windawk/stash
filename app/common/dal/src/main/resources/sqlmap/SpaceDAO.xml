@@ -3,93 +3,99 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cc.ccwu.stash.common.dal.daointerface.SpaceDAO">
 
-    <select id="selectByCode" resultType="cc.ccwu.stash.common.dal.dataobject.SpaceDO">
-        SELECT s.id, s.code, s.name, s.rooms_json, s.container_types_json, s.is_sample, s.owner_user_id,
-               s.share_enabled, s.version, s.created_at, s.updated_at,
+    <select id="selectByShareCode" resultType="cc.ccwu.stash.common.dal.dataobject.SpaceDO">
+        SELECT s.id, s.space_id, s.share_code, s.name, s.owner_user_id, s.rooms_json, s.container_types_json,
+               s.is_share_enabled, s.is_sample, s.version, s.is_deleted, s.delete_version, s.gmt_create, s.gmt_modified,
                u.username AS owner_username
-        FROM spaces s
-        LEFT JOIN users u ON u.id = s.owner_user_id
-        WHERE s.code = #{code}
+        FROM stash_space s
+        LEFT JOIN stash_user u ON u.user_id = s.owner_user_id AND u.is_deleted = 0
+        WHERE s.share_code = #{shareCode} AND s.is_deleted = 0
     </select>
 
-    <select id="selectIdByCode" resultType="string">
-        SELECT id FROM spaces WHERE code = #{code}
+    <select id="selectSpaceIdByShareCode" resultType="string">
+        SELECT space_id
+        FROM stash_space
+        WHERE share_code = #{shareCode} AND is_deleted = 0
     </select>
 
     <select id="selectUserSpaces" resultType="cc.ccwu.stash.common.dal.dataobject.UserSpaceSummaryDO">
-        SELECT s.id, s.code, s.name, s.is_sample, s.owner_user_id, s.share_enabled, s.updated_at,
+        SELECT s.space_id, s.share_code, s.name, s.is_sample, s.is_share_enabled, s.gmt_modified,
                sm.role,
                u.username AS owner_username,
-               (SELECT COUNT(*) FROM boxes b WHERE b.space_id = s.id) AS box_count,
-               (SELECT COUNT(*) FROM items i WHERE i.space_id = s.id) AS item_count
-        FROM space_members sm
-        JOIN spaces s ON s.id = sm.space_id
-        LEFT JOIN users u ON u.id = s.owner_user_id
-        WHERE sm.user_id = #{userId}
-        ORDER BY CASE WHEN sm.role = 'owner' THEN 0 ELSE 1 END, s.updated_at DESC
+               (SELECT COUNT(*) FROM stash_box b WHERE b.space_id = s.space_id AND b.is_deleted = 0) AS box_count,
+               (SELECT COUNT(*) FROM stash_item i WHERE i.space_id = s.space_id AND i.is_deleted = 0) AS item_count
+        FROM stash_space_member sm
+        JOIN stash_space s ON s.space_id = sm.space_id AND s.is_deleted = 0
+        LEFT JOIN stash_user u ON u.user_id = s.owner_user_id AND u.is_deleted = 0
+        WHERE sm.user_id = #{userId} AND sm.is_deleted = 0
+        ORDER BY CASE WHEN sm.role = 'owner' THEN 0 ELSE 1 END, s.gmt_modified DESC
     </select>
 
-    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.SpaceDO">
-        INSERT INTO spaces (id, code, name, rooms_json, container_types_json, is_sample, owner_user_id, share_enabled, version, created_at, updated_at)
-        VALUES (#{id}, #{code}, #{name}, #{roomsJson}, #{containerTypesJson}, #{isSample}, #{ownerUserId}, #{shareEnabled}, #{version}, #{createdAt}, #{updatedAt})
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.SpaceDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_space (space_id, share_code, name, owner_user_id, rooms_json, container_types_json,
+                                 is_share_enabled, is_sample, version, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{spaceId}, #{shareCode}, #{name}, #{ownerUserId}, #{roomsJson}, #{containerTypesJson},
+                #{isShareEnabled}, #{isSample}, #{version}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
     <update id="updateOwner">
-        UPDATE spaces
-        SET owner_user_id = #{ownerUserId}, version = version + 1, updated_at = #{updatedAt}
-        WHERE id = #{id}
+        UPDATE stash_space
+        SET owner_user_id = #{ownerUserId}, version = version + 1, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </update>
 
     <update id="updateName">
-        UPDATE spaces
-        SET name = #{name}, version = version + 1, updated_at = #{updatedAt}
-        WHERE id = #{id}
+        UPDATE stash_space
+        SET name = #{name}, version = version + 1, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </update>
 
     <update id="updateShare">
-        UPDATE spaces
-        SET code = #{code}, share_enabled = #{shareEnabled}, version = version + 1, updated_at = #{updatedAt}
-        WHERE id = #{id}
+        UPDATE stash_space
+        SET share_code = #{shareCode}, is_share_enabled = #{isShareEnabled}, version = version + 1, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </update>
 
     <update id="updateRooms">
-        UPDATE spaces
-        SET rooms_json = #{roomsJson}, version = version + 1, updated_at = #{updatedAt}
-        WHERE id = #{id}
+        UPDATE stash_space
+        SET rooms_json = #{roomsJson}, version = version + 1, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </update>
 
     <update id="updateContainerTypes">
-        UPDATE spaces
-        SET container_types_json = #{containerTypesJson}, version = version + 1, updated_at = #{updatedAt}
-        WHERE id = #{id}
+        UPDATE stash_space
+        SET container_types_json = #{containerTypesJson}, version = version + 1, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </update>
 
     <update id="updateStateWithVersion">
-        UPDATE spaces
+        UPDATE stash_space
         SET rooms_json = #{roomsJson},
             container_types_json = #{containerTypesJson},
             is_sample = #{isSample},
             version = version + 1,
-            updated_at = #{updatedAt}
-        WHERE id = #{id}
+            gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
         <if test="expectedVersion != null">
             AND version = #{expectedVersion}
         </if>
     </update>
 
     <update id="touchSpace">
-        UPDATE spaces
+        UPDATE stash_space
         SET
         <if test="clearSample">
             is_sample = 0,
         </if>
             version = version + 1,
-            updated_at = #{updatedAt}
-        WHERE id = #{id}
+            gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
     </update>
 
-    <delete id="deleteById">
-        DELETE FROM spaces WHERE id = #{id}
-    </delete>
+    <update id="softDeleteBySpaceId">
+        UPDATE stash_space
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
+    </update>
 
 </mapper>

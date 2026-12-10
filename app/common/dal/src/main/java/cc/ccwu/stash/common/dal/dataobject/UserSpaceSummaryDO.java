@@ -1,32 +1,33 @@
 package cc.ccwu.stash.common.dal.dataobject;
 
+import java.time.LocalDateTime;
+
 public class UserSpaceSummaryDO {
-    private String id;
-    private String code;
+    private String spaceId;
+    private String shareCode;
     private String name;
     private String role;
-    private String ownerUserId;
     private String ownerUsername;
-    private int shareEnabled;
+    private int isShareEnabled;
     private int isSample;
     private int boxCount;
     private int itemCount;
-    private long updatedAt;
+    private LocalDateTime gmtModified;
 
-    public String getId() {
-        return id;
+    public String getSpaceId() {
+        return spaceId;
     }
 
-    public void setId(String id) {
-        this.id = id;
+    public void setSpaceId(String spaceId) {
+        this.spaceId = spaceId;
     }
 
-    public String getCode() {
-        return code;
+    public String getShareCode() {
+        return shareCode;
     }
 
-    public void setCode(String code) {
-        this.code = code;
+    public void setShareCode(String shareCode) {
+        this.shareCode = shareCode;
     }
 
     public String getName() {
@@ -45,14 +46,6 @@ public class UserSpaceSummaryDO {
         this.role = role;
     }
 
-    public String getOwnerUserId() {
-        return ownerUserId;
-    }
-
-    public void setOwnerUserId(String ownerUserId) {
-        this.ownerUserId = ownerUserId;
-    }
-
     public String getOwnerUsername() {
         return ownerUsername;
     }
@@ -61,12 +54,12 @@ public class UserSpaceSummaryDO {
         this.ownerUsername = ownerUsername;
     }
 
-    public int getShareEnabled() {
-        return shareEnabled;
+    public int getIsShareEnabled() {
+        return isShareEnabled;
     }
 
-    public void setShareEnabled(int shareEnabled) {
-        this.shareEnabled = shareEnabled;
+    public void setIsShareEnabled(int isShareEnabled) {
+        this.isShareEnabled = isShareEnabled;
     }
 
     public int getIsSample() {
@@ -93,11 +86,11 @@ public class UserSpaceSummaryDO {
         this.itemCount = itemCount;
     }
 
-    public long getUpdatedAt() {
-        return updatedAt;
+    public LocalDateTime getGmtModified() {
+        return gmtModified;
     }
 
-    public void setUpdatedAt(long updatedAt) {
-        this.updatedAt = updatedAt;
+    public void setGmtModified(LocalDateTime gmtModified) {
+        this.gmtModified = gmtModified;
     }
 }

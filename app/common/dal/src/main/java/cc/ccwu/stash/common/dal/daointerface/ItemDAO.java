@@ -4,21 +4,30 @@ import cc.ccwu.stash.common.dal.dataobject.ItemDO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
 public interface ItemDAO {
     List<ItemDO> selectBySpaceId(@Param("spaceId") String spaceId);
 
-    ItemDO selectById(@Param("id") String id);
+    ItemDO selectByItemId(@Param("itemId") String itemId);
 
     int insert(ItemDO item);
 
-    int updateByIdAndSpace(ItemDO item);
+    int updateByItemIdAndSpace(ItemDO item);
 
-    int deleteBySpaceId(@Param("spaceId") String spaceId);
+    int softDeleteBySpaceId(@Param("spaceId") String spaceId,
+                            @Param("deletedAt") long deletedAt,
+                            @Param("gmtModified") LocalDateTime gmtModified);
 
-    int deleteBySpaceAndBoxId(@Param("spaceId") String spaceId, @Param("boxId") String boxId);
+    int softDeleteBySpaceAndBoxId(@Param("spaceId") String spaceId,
+                                  @Param("boxId") String boxId,
+                                  @Param("deletedAt") long deletedAt,
+                                  @Param("gmtModified") LocalDateTime gmtModified);
 
-    int deleteBySpaceAndId(@Param("spaceId") String spaceId, @Param("id") String id);
+    int softDeleteBySpaceAndItemId(@Param("spaceId") String spaceId,
+                                   @Param("itemId") String itemId,
+                                   @Param("deletedAt") long deletedAt,
+                                   @Param("gmtModified") LocalDateTime gmtModified);
 }

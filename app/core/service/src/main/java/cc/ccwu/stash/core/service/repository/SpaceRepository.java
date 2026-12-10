@@ -15,6 +15,7 @@ import cc.ccwu.stash.core.model.SpaceMemberModel;
 import cc.ccwu.stash.core.model.SpaceModel;
 import cc.ccwu.stash.core.model.SpaceSummaryModel;
 import cc.ccwu.stash.core.service.converter.SpaceDalConverter;
+import cc.ccwu.stash.core.service.converter.UserDalConverter;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -40,12 +41,12 @@ public class SpaceRepository {
         this.converter = converter;
     }
 
-    public SpaceModel findByCode(String code) {
-        return converter.toModel(spaceDAO.selectByCode(code));
+    public SpaceModel findByCode(String shareCode) {
+        return converter.toModel(spaceDAO.selectByShareCode(shareCode));
     }
 
-    public boolean existsByCode(String code) {
-        return spaceDAO.selectIdByCode(code) != null;
+    public boolean existsByCode(String shareCode) {
+        return spaceDAO.selectSpaceIdByShareCode(shareCode) != null;
     }
 
     public List<SpaceSummaryModel> findSummariesByUserId(String userId) {
@@ -58,23 +59,23 @@ public class SpaceRepository {
     }
 
     public void updateOwner(String spaceId, String ownerUserId, long updatedAt) {
-        spaceDAO.updateOwner(spaceId, ownerUserId, updatedAt);
+        spaceDAO.updateOwner(spaceId, ownerUserId, UserDalConverter.toUtcDateTime(updatedAt));
     }
 
     public void updateName(String spaceId, String name, long updatedAt) {
-        spaceDAO.updateName(spaceId, name, updatedAt);
+        spaceDAO.updateName(spaceId, name, UserDalConverter.toUtcDateTime(updatedAt));
     }
 
-    public void updateShare(String spaceId, String code, boolean shareEnabled, long updatedAt) {
-        spaceDAO.updateShare(spaceId, code, shareEnabled ? 1 : 0, updatedAt);
+    public void updateShare(String spaceId, String shareCode, boolean shareEnabled, long updatedAt) {
+        spaceDAO.updateShare(spaceId, shareCode, shareEnabled ? 1 : 0, UserDalConverter.toUtcDateTime(updatedAt));
     }
 
     public void updateRooms(String spaceId, List<RoomModel> rooms, long updatedAt) {
-        spaceDAO.updateRooms(spaceId, converter.serializeRooms(rooms), updatedAt);
+        spaceDAO.updateRooms(spaceId, converter.serializeRooms(rooms), UserDalConverter.toUtcDateTime(updatedAt));
     }
 
     public void updateContainerTypes(String spaceId, List<ContainerTypeModel> types, long updatedAt) {
-        spaceDAO.updateContainerTypes(spaceId, converter.serializeContainerTypes(types), updatedAt);
+        spaceDAO.updateContainerTypes(spaceId, converter.serializeContainerTypes(types), UserDalConverter.toUtcDateTime(updatedAt));
     }
 
     public boolean updateStateWithVersion(String spaceId,
@@ -88,14 +89,14 @@ public class SpaceRepository {
                 converter.serializeRooms(rooms),
                 converter.serializeContainerTypes(containerTypes),
                 isSample ? 1 : 0,
-                updatedAt,
+                UserDalConverter.toUtcDateTime(updatedAt),
                 expectedVersion
         );
         return rows > 0;
     }
 
     public void touchSpace(String spaceId, boolean clearSample, long updatedAt) {
-        spaceDAO.touchSpace(spaceId, clearSample, updatedAt);
+        spaceDAO.touchSpace(spaceId, clearSample, UserDalConverter.toUtcDateTime(updatedAt));
     }
 
     public SpaceMemberModel findMembership(String userId, String spaceId) {
@@ -112,15 +113,18 @@ public class SpaceRepository {
     }
 
     public void deleteMembership(String userId, String spaceId) {
-        spaceMemberDAO.deleteByUserAndSpace(userId, spaceId);
+        long now = System.currentTimeMillis();
+        spaceMemberDAO.softDeleteByUserAndSpace(userId, spaceId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public void deleteMembershipsBySpaceId(String spaceId) {
-        spaceMemberDAO.deleteBySpaceId(spaceId);
+        long now = System.currentTimeMillis();
+        spaceMemberDAO.softDeleteBySpaceId(spaceId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public void deleteSpaceById(String spaceId) {
-        spaceDAO.deleteById(spaceId);
+        long now = System.currentTimeMillis();
+        spaceDAO.softDeleteBySpaceId(spaceId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public List<BoxModel> findBoxesBySpaceId(String spaceId) {
@@ -129,7 +133,7 @@ public class SpaceRepository {
     }
 
     public BoxModel findBoxById(String boxId) {
-        return converter.toModel(boxDAO.selectById(boxId));
+        return converter.toModel(boxDAO.selectByBoxId(boxId));
     }
 
     public void insertBox(BoxModel box) {
@@ -137,19 +141,21 @@ public class SpaceRepository {
     }
 
     public void updateBox(BoxModel box) {
-        boxDAO.updateByIdAndSpace(converter.toDO(box));
+        boxDAO.updateByBoxIdAndSpace(converter.toDO(box));
     }
 
     public void touchBox(String spaceId, String boxId, long updatedAt) {
-        boxDAO.touchBox(spaceId, boxId, updatedAt);
+        boxDAO.touchBox(spaceId, boxId, UserDalConverter.toUtcDateTime(updatedAt));
     }
 
     public void deleteBoxesBySpaceId(String spaceId) {
-        boxDAO.deleteBySpaceId(spaceId);
+        long now = System.currentTimeMillis();
+        boxDAO.softDeleteBySpaceId(spaceId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public void deleteBoxBySpaceAndId(String spaceId, String boxId) {
-        boxDAO.deleteBySpaceAndId(spaceId, boxId);
+        long now = System.currentTimeMillis();
+        boxDAO.softDeleteBySpaceAndBoxId(spaceId, boxId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public List<ItemModel> findItemsBySpaceId(String spaceId) {
@@ -158,7 +164,7 @@ public class SpaceRepository {
     }
 
     public ItemModel findItemById(String itemId) {
-        return converter.toModel(itemDAO.selectById(itemId));
+        return converter.toModel(itemDAO.selectByItemId(itemId));
     }
 
     public void insertItem(ItemModel item) {
@@ -166,18 +172,21 @@ public class SpaceRepository {
     }
 
     public void updateItem(ItemModel item) {
-        itemDAO.updateByIdAndSpace(converter.toDO(item));
+        itemDAO.updateByItemIdAndSpace(converter.toDO(item));
     }
 
     public void deleteItemsBySpaceId(String spaceId) {
-        itemDAO.deleteBySpaceId(spaceId);
+        long now = System.currentTimeMillis();
+        itemDAO.softDeleteBySpaceId(spaceId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public void deleteItemsBySpaceAndBoxId(String spaceId, String boxId) {
-        itemDAO.deleteBySpaceAndBoxId(spaceId, boxId);
+        long now = System.currentTimeMillis();
+        itemDAO.softDeleteBySpaceAndBoxId(spaceId, boxId, now, UserDalConverter.toUtcDateTime(now));
     }
 
     public void deleteItemBySpaceAndId(String spaceId, String itemId) {
-        itemDAO.deleteBySpaceAndId(spaceId, itemId);
+        long now = System.currentTimeMillis();
+        itemDAO.softDeleteBySpaceAndItemId(spaceId, itemId, now, UserDalConverter.toUtcDateTime(now));
     }
 }

@@ -4,24 +4,26 @@
 <mapper namespace="cc.ccwu.stash.common.dal.daointerface.SpaceMemberDAO">
 
     <select id="selectByUserAndSpace" resultType="cc.ccwu.stash.common.dal.dataobject.SpaceMemberDO">
-        SELECT user_id, space_id, role, joined_at
-        FROM space_members
-        WHERE user_id = #{userId} AND space_id = #{spaceId}
+        SELECT id, user_id, space_id, role, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_space_member
+        WHERE user_id = #{userId} AND space_id = #{spaceId} AND is_deleted = 0
     </select>
 
-    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.SpaceMemberDO">
-        INSERT INTO space_members (user_id, space_id, role, joined_at)
-        VALUES (#{userId}, #{spaceId}, #{role}, #{joinedAt})
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.SpaceMemberDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_space_member (user_id, space_id, role, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{userId}, #{spaceId}, #{role}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
-    <delete id="deleteByUserAndSpace">
-        DELETE FROM space_members
-        WHERE user_id = #{userId} AND space_id = #{spaceId}
-    </delete>
+    <update id="softDeleteByUserAndSpace">
+        UPDATE stash_space_member
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE user_id = #{userId} AND space_id = #{spaceId} AND is_deleted = 0
+    </update>
 
-    <delete id="deleteBySpaceId">
-        DELETE FROM space_members
-        WHERE space_id = #{spaceId}
-    </delete>
+    <update id="softDeleteBySpaceId">
+        UPDATE stash_space_member
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
+    </update>
 
 </mapper>

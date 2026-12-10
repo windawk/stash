@@ -1,10 +1,24 @@
 package cc.ccwu.stash.common.dal.dataobject;
 
+import java.time.LocalDateTime;
+
 public class SpaceMemberDO {
+    private Long id;
     private String userId;
     private String spaceId;
     private String role;
-    private long joinedAt;
+    private int isDeleted;
+    private long deleteVersion;
+    private LocalDateTime gmtCreate;
+    private LocalDateTime gmtModified;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
 
     public String getUserId() {
         return userId;
@@ -30,11 +44,35 @@ public class SpaceMemberDO {
         this.role = role;
     }
 
-    public long getJoinedAt() {
-        return joinedAt;
+    public int getIsDeleted() {
+        return isDeleted;
     }
 
-    public void setJoinedAt(long joinedAt) {
-        this.joinedAt = joinedAt;
+    public void setIsDeleted(int isDeleted) {
+        this.isDeleted = isDeleted;
+    }
+
+    public long getDeleteVersion() {
+        return deleteVersion;
+    }
+
+    public void setDeleteVersion(long deleteVersion) {
+        this.deleteVersion = deleteVersion;
+    }
+
+    public LocalDateTime getGmtCreate() {
+        return gmtCreate;
+    }
+
+    public void setGmtCreate(LocalDateTime gmtCreate) {
+        this.gmtCreate = gmtCreate;
+    }
+
+    public LocalDateTime getGmtModified() {
+        return gmtModified;
+    }
+
+    public void setGmtModified(LocalDateTime gmtModified) {
+        this.gmtModified = gmtModified;
     }
 }

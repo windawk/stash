@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -35,6 +36,9 @@ class StashApiIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void healthEndpointReturnsOkAndTraceHeader() throws Exception {
@@ -348,5 +352,36 @@ class StashApiIntegrationTest {
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ok").value(true));
+
+        // 7. Verify soft-delete preserved rows with auto-increment id and delete_version = id
+        Integer softDeletedSpaces = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_space WHERE share_code = ? AND is_deleted = 1 AND delete_version = id AND id > 0",
+                Integer.class, extraCode
+        );
+        assertThat(softDeletedSpaces).isEqualTo(1);
+
+        Integer softDeletedBoxes = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_box WHERE box_id = 'box_01' AND is_deleted = 1 AND delete_version = id AND id > 0",
+                Integer.class
+        );
+        assertThat(softDeletedBoxes).isGreaterThanOrEqualTo(1);
+
+        Integer softDeletedItems = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_item WHERE item_id = 'item_01' AND is_deleted = 1 AND delete_version = id AND id > 0",
+                Integer.class
+        );
+        assertThat(softDeletedItems).isGreaterThanOrEqualTo(1);
+
+        Integer softDeletedMembers = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_space_member WHERE is_deleted = 1 AND delete_version = id AND id > 0",
+                Integer.class
+        );
+        assertThat(softDeletedMembers).isGreaterThanOrEqualTo(1);
+
+        Integer softDeletedSessions = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_session WHERE is_deleted = 1 AND delete_version = id AND id > 0",
+                Integer.class
+        );
+        assertThat(softDeletedSessions).isGreaterThanOrEqualTo(1);
     }
 }

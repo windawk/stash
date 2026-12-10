@@ -18,8 +18,8 @@ public class UserRepository {
         userDAO.ping();
     }
 
-    public UserModel findById(String id) {
-        return UserDalConverter.toModel(userDAO.selectById(id));
+    public UserModel findById(String userId) {
+        return UserDalConverter.toModel(userDAO.selectByUserId(userId));
     }
 
     public UserModel findByUsernameLower(String usernameLower) {
@@ -31,6 +31,6 @@ public class UserRepository {
     }
 
     public void updatePassword(String userId, String passwordHash, long updatedAt) {
-        userDAO.updatePassword(userId, passwordHash, updatedAt);
+        userDAO.updatePassword(userId, passwordHash, UserDalConverter.toUtcDateTime(updatedAt));
     }
 }

@@ -1,21 +1,35 @@
 package cc.ccwu.stash.common.dal.dataobject;
 
+import java.time.LocalDateTime;
+
 public class ItemDO {
-    private String id;
+    private Long id;
+    private String itemId;
     private String spaceId;
     private String boxId;
     private String name;
     private int qty;
     private String note;
-    private int unpacked;
-    private long createdAt;
+    private int isUnpacked;
+    private int isDeleted;
+    private long deleteVersion;
+    private LocalDateTime gmtCreate;
+    private LocalDateTime gmtModified;
 
-    public String getId() {
+    public Long getId() {
         return id;
     }
 
-    public void setId(String id) {
+    public void setId(Long id) {
         this.id = id;
+    }
+
+    public String getItemId() {
+        return itemId;
+    }
+
+    public void setItemId(String itemId) {
+        this.itemId = itemId;
     }
 
     public String getSpaceId() {
@@ -58,19 +72,43 @@ public class ItemDO {
         this.note = note;
     }
 
-    public int getUnpacked() {
-        return unpacked;
+    public int getIsUnpacked() {
+        return isUnpacked;
     }
 
-    public void setUnpacked(int unpacked) {
-        this.unpacked = unpacked;
+    public void setIsUnpacked(int isUnpacked) {
+        this.isUnpacked = isUnpacked;
     }
 
-    public long getCreatedAt() {
-        return createdAt;
+    public int getIsDeleted() {
+        return isDeleted;
     }
 
-    public void setCreatedAt(long createdAt) {
-        this.createdAt = createdAt;
+    public void setIsDeleted(int isDeleted) {
+        this.isDeleted = isDeleted;
+    }
+
+    public long getDeleteVersion() {
+        return deleteVersion;
+    }
+
+    public void setDeleteVersion(long deleteVersion) {
+        this.deleteVersion = deleteVersion;
+    }
+
+    public LocalDateTime getGmtCreate() {
+        return gmtCreate;
+    }
+
+    public void setGmtCreate(LocalDateTime gmtCreate) {
+        this.gmtCreate = gmtCreate;
+    }
+
+    public LocalDateTime getGmtModified() {
+        return gmtModified;
+    }
+
+    public void setGmtModified(LocalDateTime gmtModified) {
+        this.gmtModified = gmtModified;
     }
 }
