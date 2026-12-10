@@ -21,6 +21,10 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   messages:
     basename: messages
     encoding: UTF-8
@@ -32,6 +36,7 @@ mybatis:
 
 stash:
   public-dir: ${STASH_PUBLIC_DIR:./public}
+  upload-dir: ${STASH_UPLOAD_DIR:./uploads}
 
 management:
   endpoints:

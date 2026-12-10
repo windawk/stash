@@ -12,6 +12,7 @@ public class BoxModel {
     private String status;
     private List<String> tags;
     private String note;
+    private String photoUrl;
     private long createdAt;
     private long updatedAt;
 
@@ -85,6 +86,14 @@ public class BoxModel {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     public long getCreatedAt() {

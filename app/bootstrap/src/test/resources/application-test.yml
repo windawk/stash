@@ -14,3 +14,4 @@ spring:
 
 stash:
   public-dir: ../../public
+  upload-dir: target/test-uploads

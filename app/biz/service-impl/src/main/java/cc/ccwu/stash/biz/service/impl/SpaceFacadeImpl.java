@@ -1,6 +1,7 @@
 package cc.ccwu.stash.biz.service.impl;
 
 import cc.ccwu.stash.biz.service.impl.converter.SpaceFacadeConverter;
+import cc.ccwu.stash.biz.shared.audit.AuditLogRecorder;
 import cc.ccwu.stash.biz.shared.template.ServiceTemplate;
 import cc.ccwu.stash.common.service.facade.api.SpaceFacade;
 import cc.ccwu.stash.common.service.facade.dto.AuthUserDTO;
@@ -39,13 +40,16 @@ public class SpaceFacadeImpl implements SpaceFacade {
     private final SpaceDomainService spaceDomainService;
     private final SpaceRepository spaceRepository;
     private final ServiceTemplate serviceTemplate;
+    private final AuditLogRecorder auditLogRecorder;
 
     public SpaceFacadeImpl(SpaceDomainService spaceDomainService,
                            SpaceRepository spaceRepository,
-                           ServiceTemplate serviceTemplate) {
+                           ServiceTemplate serviceTemplate,
+                           AuditLogRecorder auditLogRecorder) {
         this.spaceDomainService = spaceDomainService;
         this.spaceRepository = spaceRepository;
         this.serviceTemplate = serviceTemplate;
+        this.auditLogRecorder = auditLogRecorder;
     }
 
     @Override
@@ -71,6 +75,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
             SpaceMemberModel membership = spaceDomainService.findMembership(user.id(), created.getId());
             SpaceBundleModel bundle = spaceDomainService.loadBundle(created, user.id(), membership);
             List<SpaceSummaryModel> spaces = spaceDomainService.listUserSpaces(user.id());
+            auditLogRecorder.record(user.id(), user.username(), created.getCode(), "space.create", created.getId(), "name=" + created.getName());
             return SpaceFacadeConverter.toBundleResult(bundle, spaces);
         });
     }
@@ -137,6 +142,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
                 throw new BizException(ErrorCodeEnum.FORBIDDEN, "仅空间拥有者可删除空间");
             }
             spaceDomainService.deleteSpace(access.space().getId());
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "space.delete", access.space().getId(), "name=" + access.space().getName());
 
             LeaveSpaceResult result = new LeaveSpaceResult();
             result.setSpaces(SpaceFacadeConverter.toSummaryDTOs(spaceDomainService.listUserSpaces(user.id())));
@@ -188,6 +194,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
             }
             long now = System.currentTimeMillis();
             spaceRepository.updateName(access.space().getId(), name, now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "space.rename", access.space().getId(), access.space().getName() + " -> " + name);
 
             RenameSpaceResult result = new RenameSpaceResult();
             result.setName(name);
@@ -216,6 +223,8 @@ public class SpaceFacadeImpl implements SpaceFacade {
                     now
             );
             SpaceBundleModel bundle = spaceDomainService.loadBundle(refreshed, user.id(), access.membership());
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "space.replaceState", access.space().getId(),
+                    "boxes=" + bundle.getBoxes().size() + ",items=" + bundle.getItems().size());
             return SpaceFacadeConverter.toBundleResult(bundle, null);
         });
     }
@@ -231,6 +240,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
             }
             long now = System.currentTimeMillis();
             spaceRepository.updateRooms(access.space().getId(), SpaceFacadeConverter.toRoomModels(rooms), now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "space.updateRooms", access.space().getId(), "count=" + rooms.size());
             return new MutationResult(now);
         });
     }
@@ -250,6 +260,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
                     SpaceFacadeConverter.toContainerTypeModels(containerTypes),
                     now
             );
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "space.updateContainerTypes", access.space().getId(), "count=" + containerTypes.size());
             return new MutationResult(now);
         });
     }
@@ -263,8 +274,10 @@ public class SpaceFacadeImpl implements SpaceFacade {
             long now = System.currentTimeMillis();
             BoxModel box = SpaceFacadeConverter.toBoxModel(boxId, req);
             List<ItemModel> initialItems = req != null ? SpaceFacadeConverter.toItemModels(req.getInitialItems()) : null;
-            spaceDomainService.upsertBoxWithInitialItems(access.space().getId(), box, initialItems, now);
-            return new MutationResult(now);
+            String assignedCode = spaceDomainService.upsertBoxWithInitialItems(access.space().getId(), box, initialItems, now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "box.upsert", boxId,
+                    "code=#" + assignedCode + ",type=" + box.getContainerType() + ",room=" + box.getRoomId());
+            return new MutationResult(now, assignedCode);
         });
     }
 
@@ -276,6 +289,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
             SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             spaceDomainService.deleteBox(access.space().getId(), boxId, now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "box.delete", boxId, "");
             return new MutationResult(now);
         });
     }
@@ -288,6 +302,8 @@ public class SpaceFacadeImpl implements SpaceFacade {
             SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             spaceDomainService.batchUpsertItems(access.space().getId(), SpaceFacadeConverter.toItemModels(items), now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "item.batchUpsert", access.space().getId(),
+                    "count=" + (items != null ? items.size() : 0));
             return new MutationResult(now);
         });
     }
@@ -301,6 +317,8 @@ public class SpaceFacadeImpl implements SpaceFacade {
             long now = System.currentTimeMillis();
             ItemModel item = SpaceFacadeConverter.toItemModel(itemId, req);
             spaceDomainService.upsertItem(access.space().getId(), item, now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "item.upsert", itemId,
+                    "box=" + item.getBoxId() + ",name=" + item.getName() + ",qty=" + item.getQty());
             return new MutationResult(now);
         });
     }
@@ -313,6 +331,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
             SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             spaceDomainService.deleteItem(access.space().getId(), itemId, now);
+            auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "item.delete", itemId, "");
             return new MutationResult(now);
         });
     }

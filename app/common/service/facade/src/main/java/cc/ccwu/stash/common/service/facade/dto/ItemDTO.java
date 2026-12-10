@@ -6,6 +6,7 @@ public class ItemDTO {
     private String name;
     private Integer qty;
     private String note;
+    private String photoUrl;
     private Boolean unpacked;
     private Long createdAt;
 
@@ -47,6 +48,14 @@ public class ItemDTO {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     public Boolean getUnpacked() {

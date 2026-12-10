@@ -136,6 +136,7 @@ public class SpaceDalConverter {
         model.setStatus("active");
         model.setTags(Collections.emptyList());
         model.setNote(row.getLocationNote() != null ? row.getLocationNote() : "");
+        model.setPhotoUrl(row.getPhotoUrl() != null ? row.getPhotoUrl() : "");
         model.setCreatedAt(UserDalConverter.toEpochMillis(row.getGmtCreate()));
         model.setUpdatedAt(UserDalConverter.toEpochMillis(row.getGmtModified()));
         return model;
@@ -152,6 +153,7 @@ public class SpaceDalConverter {
         row.setContainerType(model.getContainerType());
         row.setRoomId(model.getRoomId());
         row.setLocationNote(model.getNote() != null ? model.getNote() : "");
+        row.setPhotoUrl(model.getPhotoUrl() != null ? model.getPhotoUrl() : "");
         row.setGmtCreate(UserDalConverter.toUtcDateTime(model.getCreatedAt()));
         row.setGmtModified(UserDalConverter.toUtcDateTime(model.getUpdatedAt()));
         return row;
@@ -168,6 +170,7 @@ public class SpaceDalConverter {
         model.setName(row.getName());
         model.setQty(Math.max(1, row.getQty()));
         model.setNote(row.getNote() != null ? row.getNote() : "");
+        model.setPhotoUrl(row.getPhotoUrl() != null ? row.getPhotoUrl() : "");
         model.setUnpacked(row.getIsUnpacked() != 0);
         model.setCreatedAt(UserDalConverter.toEpochMillis(row.getGmtCreate()));
         return model;
@@ -184,6 +187,7 @@ public class SpaceDalConverter {
         row.setName(model.getName());
         row.setQty(model.getQty());
         row.setNote(model.getNote() != null ? model.getNote() : "");
+        row.setPhotoUrl(model.getPhotoUrl() != null ? model.getPhotoUrl() : "");
         row.setIsUnpacked(model.isUnpacked() ? 1 : 0);
         LocalDateTime created = UserDalConverter.toUtcDateTime(model.getCreatedAt());
         row.setGmtCreate(created);

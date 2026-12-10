@@ -63,6 +63,7 @@ public final class SpaceFacadeConverter {
             model.setStatus(dto.getStatus());
             model.setTags(dto.getTags());
             model.setNote(dto.getNote());
+            model.setPhotoUrl(dto.getPhotoUrl());
             model.setCreatedAt(dto.getCreatedAt() != null ? dto.getCreatedAt() : 0L);
             model.setUpdatedAt(dto.getUpdatedAt() != null ? dto.getUpdatedAt() : 0L);
         }
@@ -86,6 +87,7 @@ public final class SpaceFacadeConverter {
         dto.setStatus(model.getStatus());
         dto.setTags(model.getTags());
         dto.setNote(model.getNote());
+        dto.setPhotoUrl(model.getPhotoUrl());
         dto.setCreatedAt(model.getCreatedAt());
         dto.setUpdatedAt(model.getUpdatedAt());
         return dto;
@@ -101,6 +103,7 @@ public final class SpaceFacadeConverter {
         model.setName(dto.getName());
         model.setQty(dto.getQty() != null ? dto.getQty() : 1);
         model.setNote(dto.getNote());
+        model.setPhotoUrl(dto.getPhotoUrl());
         model.setUnpacked(Boolean.TRUE.equals(dto.getUnpacked()));
         model.setCreatedAt(dto.getCreatedAt() != null ? dto.getCreatedAt() : 0L);
         return model;
@@ -120,6 +123,7 @@ public final class SpaceFacadeConverter {
         dto.setName(model.getName());
         dto.setQty(model.getQty());
         dto.setNote(model.getNote());
+        dto.setPhotoUrl(model.getPhotoUrl());
         dto.setUnpacked(model.isUnpacked());
         dto.setCreatedAt(model.getCreatedAt());
         return dto;

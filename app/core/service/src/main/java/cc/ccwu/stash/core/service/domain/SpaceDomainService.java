@@ -22,12 +22,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 核心领域服务：只面向 Domain Model（BO）与 Repository，不感知 HTTP/DTO/DO。
  */
 @Service
 public class SpaceDomainService {
+
+    private static final Pattern BOX_CODE_NUMBER = Pattern.compile("(\\d+)");
 
     private final SpaceRepository spaceRepository;
 
@@ -161,12 +165,18 @@ public class SpaceDomainService {
     }
 
     @Transactional
-    public void upsertBoxWithInitialItems(String spaceId, BoxModel box, List<ItemModel> initialItems, long now) {
-        BoxModel normalized = normalizeBox(spaceId, box, now);
-        BoxModel existing = spaceRepository.findBoxById(normalized.getId());
+    public String upsertBoxWithInitialItems(String spaceId, BoxModel box, List<ItemModel> initialItems, long now) {
+        BoxModel existing = spaceRepository.findBoxById(box.getId());
+        String assignedCode;
         if (existing == null) {
+            assignedCode = allocateNextBoxCode(spaceId);
+            box.setCode(assignedCode);
+            BoxModel normalized = normalizeBox(spaceId, box, now);
             spaceRepository.insertBox(normalized);
         } else if (spaceId.equals(existing.getSpaceId())) {
+            assignedCode = existing.getCode();
+            box.setCode(assignedCode);
+            BoxModel normalized = normalizeBox(spaceId, box, now);
             spaceRepository.updateBox(normalized);
         } else {
             throw new BizException(ErrorCodeEnum.FORBIDDEN, "容器不属于当前空间");
@@ -177,11 +187,33 @@ public class SpaceDomainService {
                 if (item == null || TextNormalizer.isBlank(item.getId()) || TextNormalizer.isBlank(item.getName())) {
                     continue;
                 }
-                item.setBoxId(normalized.getId());
+                item.setBoxId(box.getId());
                 upsertItemChecked(spaceId, item, now);
             }
         }
         spaceRepository.touchSpace(spaceId, true, now);
+        return assignedCode;
+    }
+
+    public String allocateNextBoxCode(String spaceId) {
+        List<BoxModel> existingBoxes = spaceRepository.findBoxesBySpaceId(spaceId);
+        int maxNum = 0;
+        for (BoxModel existing : existingBoxes) {
+            if (existing == null || existing.getCode() == null) {
+                continue;
+            }
+            Matcher m = BOX_CODE_NUMBER.matcher(existing.getCode());
+            if (m.find()) {
+                try {
+                    int n = Integer.parseInt(m.group(1));
+                    if (n > maxNum) {
+                        maxNum = n;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return String.format("%02d", maxNum + 1);
     }
 
     @Transactional
@@ -296,6 +328,7 @@ public class SpaceDomainService {
         box.setStatus(TextNormalizer.isBlank(raw.getStatus()) ? "active" : raw.getStatus());
         box.setTags(raw.getTags() != null ? raw.getTags() : Collections.emptyList());
         box.setNote(TextNormalizer.truncate(raw.getNote() != null ? raw.getNote() : "", 200));
+        box.setPhotoUrl(sanitizePhotoUrl(raw.getPhotoUrl()));
         box.setCreatedAt(raw.getCreatedAt() > 0 ? raw.getCreatedAt() : now);
         box.setUpdatedAt(raw.getUpdatedAt() > 0 ? raw.getUpdatedAt() : now);
         return box;
@@ -309,9 +342,25 @@ public class SpaceDomainService {
         item.setName(TextNormalizer.truncate(raw.getName(), 120));
         item.setQty(Math.max(1, Math.min(9999, raw.getQty() > 0 ? raw.getQty() : 1)));
         item.setNote(TextNormalizer.truncate(raw.getNote() != null ? raw.getNote() : "", 200));
+        item.setPhotoUrl(sanitizePhotoUrl(raw.getPhotoUrl()));
         item.setUnpacked(raw.isUnpacked());
         item.setCreatedAt(raw.getCreatedAt() > 0 ? raw.getCreatedAt() : now);
         return item;
+    }
+
+    private String sanitizePhotoUrl(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        if (trimmed.startsWith("api/media/") || trimmed.startsWith("/api/media/")
+                || trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+            return TextNormalizer.truncate(trimmed, 255);
+        }
+        return "";
     }
 
     public record SpaceAccessContext(SpaceModel space, SpaceMemberModel membership) {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ccwu.stash.common.dal.daointerface.AuditLogDAO">
+
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.AuditLogDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_audit_log (trace_id, user_id, username, space_code, action, target_id, detail, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{traceId}, #{userId}, #{username}, #{spaceCode}, #{action}, #{targetId}, #{detail}, 0, 0, #{gmtCreate}, #{gmtModified})
+    </insert>
+
+</mapper>

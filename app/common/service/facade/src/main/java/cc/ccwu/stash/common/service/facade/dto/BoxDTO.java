@@ -14,6 +14,7 @@ public class BoxDTO {
     private String status;
     private List<String> tags;
     private String note;
+    private String photoUrl;
     private Long createdAt;
     private Long updatedAt;
     private List<ItemDTO> initialItems;
@@ -80,6 +81,14 @@ public class BoxDTO {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     public Long getCreatedAt() {

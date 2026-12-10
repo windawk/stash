@@ -4,20 +4,20 @@
 <mapper namespace="cc.ccwu.stash.common.dal.daointerface.BoxDAO">
 
     <select id="selectBySpaceId" resultType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
-        SELECT id, box_id, space_id, code, container_type, room_id, location_note, is_deleted, delete_version, gmt_create, gmt_modified
+        SELECT id, box_id, space_id, code, container_type, room_id, location_note, photo_url, is_deleted, delete_version, gmt_create, gmt_modified
         FROM stash_box
         WHERE space_id = #{spaceId} AND is_deleted = 0
     </select>
 
     <select id="selectByBoxId" resultType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
-        SELECT id, box_id, space_id, code, container_type, room_id, location_note, is_deleted, delete_version, gmt_create, gmt_modified
+        SELECT id, box_id, space_id, code, container_type, room_id, location_note, photo_url, is_deleted, delete_version, gmt_create, gmt_modified
         FROM stash_box
         WHERE box_id = #{boxId} AND is_deleted = 0
     </select>
 
     <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.BoxDO" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO stash_box (box_id, space_id, code, container_type, room_id, location_note, is_deleted, delete_version, gmt_create, gmt_modified)
-        VALUES (#{boxId}, #{spaceId}, #{code}, #{containerType}, #{roomId}, #{locationNote}, 0, 0, #{gmtCreate}, #{gmtModified})
+        INSERT INTO stash_box (box_id, space_id, code, container_type, room_id, location_note, photo_url, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{boxId}, #{spaceId}, #{code}, #{containerType}, #{roomId}, #{locationNote}, #{photoUrl}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
     <update id="updateByBoxIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.BoxDO">
@@ -26,6 +26,7 @@
             container_type = #{containerType},
             room_id = #{roomId},
             location_note = #{locationNote},
+            photo_url = #{photoUrl},
             gmt_modified = #{gmtModified}
         WHERE box_id = #{boxId} AND space_id = #{spaceId} AND is_deleted = 0
     </update>

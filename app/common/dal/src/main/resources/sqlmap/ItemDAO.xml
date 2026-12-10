@@ -4,20 +4,20 @@
 <mapper namespace="cc.ccwu.stash.common.dal.daointerface.ItemDAO">
 
     <select id="selectBySpaceId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
-        SELECT id, item_id, space_id, box_id, name, qty, note, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
+        SELECT id, item_id, space_id, box_id, name, qty, note, photo_url, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
         FROM stash_item
         WHERE space_id = #{spaceId} AND is_deleted = 0
     </select>
 
     <select id="selectByItemId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
-        SELECT id, item_id, space_id, box_id, name, qty, note, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
+        SELECT id, item_id, space_id, box_id, name, qty, note, photo_url, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
         FROM stash_item
         WHERE item_id = #{itemId} AND is_deleted = 0
     </select>
 
     <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO stash_item (item_id, space_id, box_id, name, qty, note, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified)
-        VALUES (#{itemId}, #{spaceId}, #{boxId}, #{name}, #{qty}, #{note}, #{isUnpacked}, 0, 0, #{gmtCreate}, #{gmtModified})
+        INSERT INTO stash_item (item_id, space_id, box_id, name, qty, note, photo_url, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{itemId}, #{spaceId}, #{boxId}, #{name}, #{qty}, #{note}, #{photoUrl}, #{isUnpacked}, 0, 0, #{gmtCreate}, #{gmtModified})
     </insert>
 
     <update id="updateByItemIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
@@ -26,6 +26,7 @@
             name = #{name},
             qty = #{qty},
             note = #{note},
+            photo_url = #{photoUrl},
             is_unpacked = #{isUnpacked},
             gmt_modified = #{gmtModified}
         WHERE item_id = #{itemId} AND space_id = #{spaceId} AND is_deleted = 0

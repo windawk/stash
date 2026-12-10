@@ -318,6 +318,9 @@
     </div>
 
     <div class="sheet-body detail-body form-stack">
+      <div class="detail-photo-wrap hidden" id="detailBoxPhotoWrap">
+        <img id="detailBoxPhotoImg" class="detail-photo-img" alt="收纳位照片" />
+      </div>
       <div class="detail-items-header">
         <span id="detailItemsCount">物品 (0)</span>
       </div>
@@ -374,6 +377,21 @@
           <input type="text" id="boxNoteInput" class="field-input" placeholder="如：靠窗左侧、书桌下层" maxlength="80" />
         </div>
 
+        <div class="form-field">
+          <label class="field-label">照片</label>
+          <div class="photo-picker" id="boxPhotoPicker">
+            <button type="button" class="photo-add-btn" id="boxPhotoPickBtn">📷 添加照片</button>
+            <div class="photo-preview-row hidden" id="boxPhotoPreviewRow">
+              <img id="boxPhotoPreviewImg" class="photo-preview-thumb" alt="预览" />
+              <div class="photo-preview-actions">
+                <button type="button" class="mini-pill-btn" id="boxPhotoReplaceBtn">更换</button>
+                <button type="button" class="mini-pill-btn mini-pill-danger" id="boxPhotoRemoveBtn">移除</button>
+              </div>
+            </div>
+            <input type="file" id="boxPhotoFileInput" accept="image/*" class="hidden" />
+          </div>
+        </div>
+
         <div class="form-field" id="boxInitialItemsField">
           <label class="field-label" for="boxInitialItemsInput">初始物品</label>
           <textarea id="boxInitialItemsInput" class="field-textarea" rows="3" placeholder="如：充电线、充电宝*2"></textarea>
@@ -403,7 +421,10 @@
           <h3 class="item-view-name" id="itemViewName"></h3>
           <span class="item-qty-badge" id="itemViewQty">×1</span>
         </div>
-        <span class="item-status-pill hidden" id="itemViewUnpackedBadge">已取出</span>
+      </div>
+
+      <div class="detail-photo-wrap hidden" id="itemViewPhotoWrap">
+        <img id="itemViewPhotoImg" class="detail-photo-img" alt="物品照片" />
       </div>
 
       <div class="item-view-loc-card">
@@ -463,12 +484,19 @@
           </div>
         </div>
 
-        <div class="section-card-row hidden" id="itemFormUnpackedRow">
-          <span class="field-label">已取出</span>
-          <label class="switch-toggle" aria-label="已取出">
-            <input type="checkbox" id="itemFormUnpackedCheckbox" />
-            <span class="switch-slider"></span>
-          </label>
+        <div class="form-field">
+          <label class="field-label">照片</label>
+          <div class="photo-picker" id="itemPhotoPicker">
+            <button type="button" class="photo-add-btn" id="itemPhotoPickBtn">📷 添加照片</button>
+            <div class="photo-preview-row hidden" id="itemPhotoPreviewRow">
+              <img id="itemPhotoPreviewImg" class="photo-preview-thumb" alt="预览" />
+              <div class="photo-preview-actions">
+                <button type="button" class="mini-pill-btn" id="itemPhotoReplaceBtn">更换</button>
+                <button type="button" class="mini-pill-btn mini-pill-danger" id="itemPhotoRemoveBtn">移除</button>
+              </div>
+            </div>
+            <input type="file" id="itemPhotoFileInput" accept="image/*" class="hidden" />
+          </div>
         </div>
 
         <!-- Two-step linked move selector (Edit mode only) -->
@@ -512,6 +540,13 @@
       </div>
 
       <div class="settings-menu">
+        <button type="button" class="settings-menu-row" id="openContainerTypesBtn">
+          <span class="settings-menu-left">
+            <span class="settings-menu-icon" aria-hidden="true">📦</span>
+            <span>容器类型</span>
+          </span>
+          <span class="settings-menu-chevron" aria-hidden="true">›</span>
+        </button>
         <button type="button" class="settings-menu-row" id="openPasswordBtn">
           <span class="settings-menu-left">
             <span class="settings-menu-icon" aria-hidden="true">🔑</span>
@@ -628,6 +663,67 @@
     </div>
   </section>
 
+  <!-- Container Types List (View) -->
+  <section class="sheet hidden" id="containerTypesSheet" role="dialog" aria-modal="true" aria-labelledby="containerTypesSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="containerTypesBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="containerTypesSheetTitle">容器类型</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <div class="entity-list" id="containerTypesManageList"></div>
+      <button type="button" class="add-box-dashed-card" id="openNewContainerTypeBtn">
+        <span aria-hidden="true">＋</span>
+        <span>新建容器类型</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Container Type Form (Create / Edit) -->
+  <section class="sheet hidden" id="containerTypeFormSheet" role="dialog" aria-modal="true" aria-labelledby="containerTypeFormTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-header-left">
+        <button type="button" class="icon-btn icon-btn-sm" id="containerTypeFormBackBtn" aria-label="返回">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 18-6-6 6-6"/>
+          </svg>
+        </button>
+        <h2 class="sheet-title" id="containerTypeFormTitle">新建容器类型</h2>
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="containerTypeForm" class="form-stack">
+        <input type="hidden" id="containerTypeFormId" />
+        <div class="form-field">
+          <label class="field-label">图标</label>
+          <div class="emoji-picker" id="manageTypeEmojiPicker"></div>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="containerTypeNameInput">容器名称</label>
+          <input type="text" id="containerTypeNameInput" class="field-input" placeholder="如：防潮箱、工具箱" maxlength="12" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">保存</button>
+      </form>
+    </div>
+  </section>
+
   <!-- Quick Add Item Sheet (Continuous Entry: keeps Room & Box selected) -->
   <section class="sheet hidden" id="quickAddSheet" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
     <div class="sheet-handle"></div>
@@ -673,6 +769,21 @@
           </div>
         </div>
 
+        <div class="form-field">
+          <label class="field-label">照片</label>
+          <div class="photo-picker" id="quickPhotoPicker">
+            <button type="button" class="photo-add-btn" id="quickPhotoPickBtn">📷 添加照片</button>
+            <div class="photo-preview-row hidden" id="quickPhotoPreviewRow">
+              <img id="quickPhotoPreviewImg" class="photo-preview-thumb" alt="预览" />
+              <div class="photo-preview-actions">
+                <button type="button" class="mini-pill-btn" id="quickPhotoReplaceBtn">更换</button>
+                <button type="button" class="mini-pill-btn mini-pill-danger" id="quickPhotoRemoveBtn">移除</button>
+              </div>
+            </div>
+            <input type="file" id="quickPhotoFileInput" accept="image/*" class="hidden" />
+          </div>
+        </div>
+
         <button type="submit" class="btn btn-primary btn-block" id="quickAddSubmitBtn">添加</button>
       </form>
     </div>
@@ -686,6 +797,11 @@
       <button type="button" class="btn btn-secondary" id="confirmCancelBtn">取消</button>
       <button type="button" class="btn btn-danger-solid" id="confirmOkBtn">确定</button>
     </div>
+  </div>
+
+  <!-- Photo Lightbox -->
+  <div class="photo-lightbox hidden" id="photoLightbox" role="dialog" aria-modal="true" aria-label="查看大图">
+    <img id="photoLightboxImg" class="photo-lightbox-img" alt="查看大图" />
   </div>
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>

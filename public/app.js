@@ -86,8 +86,12 @@
     quickQty: 1,
     quickRoomId: null,
     quickBoxId: null,
+    boxFormPhotoUrl: '',
+    itemFormPhotoUrl: '',
+    quickPhotoUrl: '',
     selectedRoomEmoji: '📦',
-    selectedCustomTypeEmoji: '🧰'
+    selectedCustomTypeEmoji: '🧰',
+    selectedManageTypeEmoji: '📦'
   };
 
   let writeChain = Promise.resolve();
@@ -156,6 +160,99 @@
       confirmResolver = null;
       resolve(Boolean(accepted));
     }
+  }
+
+  // ==================== Optional Photo Compression & Upload ====================
+
+  function resolvePhotoSrc(photoUrl) {
+    if (!photoUrl) return '';
+    if (/^https?:\/\//i.test(photoUrl)) return photoUrl;
+    return new URL(`./${String(photoUrl).replace(/^\/+/, '')}`, window.location.href).toString();
+  }
+
+  function openLightbox(photoUrl) {
+    if (!photoUrl) return;
+    $('photoLightboxImg').src = resolvePhotoSrc(photoUrl);
+    $('photoLightbox').classList.remove('hidden');
+  }
+
+  function closeLightbox() {
+    $('photoLightbox').classList.add('hidden');
+    $('photoLightboxImg').src = '';
+  }
+
+  function setPhotoPickerState(prefix, photoUrl) {
+    const clean = String(photoUrl || '').trim();
+    const pickBtn = $(`${prefix}PhotoPickBtn`);
+    const previewRow = $(`${prefix}PhotoPreviewRow`);
+    const previewImg = $(`${prefix}PhotoPreviewImg`);
+    if (clean) {
+      previewImg.src = resolvePhotoSrc(clean);
+      previewRow.classList.remove('hidden');
+      pickBtn.classList.add('hidden');
+    } else {
+      previewImg.src = '';
+      previewRow.classList.add('hidden');
+      pickBtn.classList.remove('hidden');
+    }
+  }
+
+  function compressImageToBlob(file, maxEdge = 1200, quality = 0.82) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        let { width, height } = img;
+        if (width > maxEdge || height > maxEdge) {
+          const ratio = Math.min(maxEdge / width, maxEdge / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', quality);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+  }
+
+  async function uploadPhotoFile(file) {
+    if (!file) return '';
+    showToast('上传照片中…');
+    const blob = await compressImageToBlob(file);
+    const formData = new FormData();
+    formData.append('file', blob, 'photo.jpg');
+
+    const headers = {};
+    if (auth.token) {
+      headers.Authorization = `Bearer ${auth.token}`;
+    }
+
+    const res = await fetch(apiUrl('media/upload'), {
+      method: 'POST',
+      headers,
+      body: formData
+    });
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {}
+    if (!res.ok || !data || !data.url) {
+      throw new Error((data && (data.error || data.message)) || '照片上传失败');
+    }
+    return data.url;
   }
 
   function copyText(text) {
@@ -591,6 +688,9 @@
     if (ui.activeSheet === 'roomsSheet') {
       renderRoomsManageList();
     }
+    if (ui.activeSheet === 'containerTypesSheet') {
+      renderContainerTypesManageList();
+    }
   }
 
   function renderHeader() {
@@ -614,6 +714,7 @@
     $('openQuickAddBtn').classList.toggle('hidden', isReadOnly);
     $('openNewItemBtn').classList.toggle('hidden', isReadOnly);
     $('itemViewActions').classList.toggle('hidden', isReadOnly);
+    $('openContainerTypesBtn').classList.toggle('hidden', isReadOnly);
     $('openBackupFromSettingsBtn').classList.toggle('hidden', isReadOnly);
   }
 
@@ -689,6 +790,7 @@
             <div class="box-card-top">
               <div class="box-card-head">
                 <span class="box-code-badge">#${escapeHtml(box.code)}</span>
+                ${box.photoUrl ? `<img class="card-thumb" src="${escapeHtml(resolvePhotoSrc(box.photoUrl))}" alt="" loading="lazy" />` : ''}
                 <div class="box-card-title-wrap">
                   <div class="box-card-title">
                     <span>${escapeHtml(type.emoji)} ${escapeHtml(type.label)}</span>${
@@ -792,7 +894,7 @@
                 <span class="search-hit-item-name">${highlightText(item.name, rawQuery)}</span>
                 ${itemNote ? `<span class="search-hit-item-note">${highlightText(itemNote, rawQuery)}</span>` : ''}
               </div>
-              <span>${item.unpacked ? '已取出 · ' : ''}×${item.qty}</span>
+              <span>×${item.qty}</span>
             </div>
           </article>
         `;
@@ -996,6 +1098,10 @@
     $('detailItemsCount').textContent = `物品 (${items.length})`;
     $('openNewItemBtn').classList.toggle('hidden', cloud.readOnly);
 
+    const boxPhoto = String(box.photoUrl || '').trim();
+    $('detailBoxPhotoWrap').classList.toggle('hidden', !boxPhoto);
+    $('detailBoxPhotoImg').src = boxPhoto ? resolvePhotoSrc(boxPhoto) : '';
+
     if (items.length === 0) {
       $('detailItemsList').innerHTML = `<div class="detail-empty">暂无物品</div>`;
       return;
@@ -1004,15 +1110,16 @@
     $('detailItemsList').innerHTML = items
       .map((item) => {
         const note = String(item.note || '').trim();
+        const photo = String(item.photoUrl || '').trim();
         return `
-          <div class="item-view-row ${item.unpacked ? 'is-unpacked' : ''}">
+          <div class="item-view-row">
             <button type="button" class="item-view-row-main" data-view-item="${escapeHtml(item.id)}">
+              ${photo ? `<img class="item-thumb" src="${escapeHtml(resolvePhotoSrc(photo))}" alt="" loading="lazy" />` : ''}
               <div class="item-view-row-text">
                 <span class="item-name">${escapeHtml(item.name)}</span>
                 ${note ? `<span class="item-note">${escapeHtml(note)}</span>` : ''}
               </div>
               <div class="item-view-row-badges">
-                ${item.unpacked ? `<span class="item-unpacked-tag">已取出</span>` : ''}
                 <span class="item-qty-badge">×${item.qty}</span>
               </div>
             </button>
@@ -1042,6 +1149,9 @@
     $('boxInitialItemsField').classList.toggle('hidden', Boolean(editing));
     $('customTypeBox').classList.add('hidden');
     $('customTypeLabelInput').value = '';
+
+    ui.boxFormPhotoUrl = editing ? (editing.photoUrl || '') : '';
+    setPhotoPickerState('box', ui.boxFormPhotoUrl);
 
     ui.formSelectedType = editing
       ? (LEGACY_TYPE_MAP[editing.containerType] || editing.containerType || 'box')
@@ -1126,7 +1236,10 @@
 
     $('itemViewName').textContent = item.name;
     $('itemViewQty').textContent = `×${item.qty}`;
-    $('itemViewUnpackedBadge').classList.toggle('hidden', !item.unpacked);
+
+    const itemPhoto = String(item.photoUrl || '').trim();
+    $('itemViewPhotoWrap').classList.toggle('hidden', !itemPhoto);
+    $('itemViewPhotoImg').src = itemPhoto ? resolvePhotoSrc(itemPhoto) : '';
 
     $('itemViewRoomBadge').textContent = `${room.emoji} ${room.name}`;
     $('itemViewBoxLine').innerHTML = box
@@ -1146,6 +1259,7 @@
     ui.activeBoxId = boxId;
     ui.itemFormQty = 1;
     ui.itemFormReturnTo = 'boxDetailSheet';
+    ui.itemFormPhotoUrl = '';
 
     $('itemFormMode').value = 'create';
     $('itemFormId').value = '';
@@ -1154,7 +1268,7 @@
     $('itemFormNameInput').placeholder = '如：充电线、充电宝*2';
     $('itemFormNoteInput').value = '';
     $('itemFormQtyVal').textContent = '1';
-    $('itemFormUnpackedRow').classList.add('hidden');
+    setPhotoPickerState('item', '');
     $('itemFormMovePanel').classList.add('hidden');
     $('saveItemBtn').disabled = false;
 
@@ -1172,6 +1286,7 @@
     ui.activeItemId = itemId;
     ui.itemFormQty = Math.max(1, Number(item.qty) || 1);
     ui.itemFormReturnTo = returnTo;
+    ui.itemFormPhotoUrl = item.photoUrl || '';
 
     $('itemFormMode').value = 'edit';
     $('itemFormId').value = item.id;
@@ -1180,8 +1295,7 @@
     $('itemFormNameInput').placeholder = '输入物品名称';
     $('itemFormNoteInput').value = item.note || '';
     $('itemFormQtyVal').textContent = String(ui.itemFormQty);
-    $('itemFormUnpackedCheckbox').checked = Boolean(item.unpacked);
-    $('itemFormUnpackedRow').classList.remove('hidden');
+    setPhotoPickerState('item', ui.itemFormPhotoUrl);
     $('itemFormMovePanel').classList.remove('hidden');
 
     const roomCounts = new Map();
@@ -1286,12 +1400,68 @@
     populateQuickBoxOptions(initialRoomId, ui.quickBoxId);
 
     ui.quickQty = 1;
+    ui.quickPhotoUrl = '';
     $('quickQtyVal').textContent = '1';
     $('quickItemNameInput').value = '';
     $('quickItemNoteInput').value = '';
+    setPhotoPickerState('quick', '');
 
     openSheet('quickAddSheet');
     $('quickItemNameInput').focus();
+  }
+
+  // ==================== Container Types Manager (Settings) ====================
+
+  function openContainerTypesSheet() {
+    if (cloud.readOnly) return;
+    renderContainerTypesManageList();
+    openSheet('containerTypesSheet');
+  }
+
+  function renderContainerTypesManageList() {
+    const counts = new Map();
+    for (const b of state.boxes) {
+      const tid = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
+      counts.set(tid, (counts.get(tid) || 0) + 1);
+    }
+
+    $('containerTypesManageList').innerHTML = state.containerTypes
+      .map((t) => {
+        const cnt = counts.get(t.id) || 0;
+        return `
+          <div class="room-manage-row">
+            <div class="room-manage-info">
+              <span class="room-manage-emoji">${escapeHtml(t.emoji)}</span>
+              <div>
+                <div class="room-manage-name">${escapeHtml(t.label)}</div>
+                <div class="room-manage-sub">${cnt} 处收纳</div>
+              </div>
+            </div>
+            <div class="card-action-group">
+              <button type="button" class="row-icon-btn" data-edit-ctype="${escapeHtml(t.id)}" aria-label="编辑容器类型">${EDIT_ICON_SVG}</button>
+              <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-ctype="${escapeHtml(t.id)}" aria-label="删除容器类型">${DELETE_ICON_SVG}</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openContainerTypeForm(typeId = null) {
+    const editing = typeId ? state.containerTypes.find((t) => t.id === typeId) : null;
+    $('containerTypeFormId').value = editing ? editing.id : '';
+    $('containerTypeFormTitle').textContent = editing ? '编辑容器类型' : '新建容器类型';
+    $('containerTypeNameInput').value = editing ? editing.label : '';
+    ui.selectedManageTypeEmoji = editing ? editing.emoji : '📦';
+    renderManageTypeEmojiPicker();
+    openSheet('containerTypeFormSheet');
+    $('containerTypeNameInput').focus();
+  }
+
+  function renderManageTypeEmojiPicker() {
+    $('manageTypeEmojiPicker').innerHTML = TYPE_EMOJIS
+      .map((em) => `<button type="button" class="emoji-chip ${ui.selectedManageTypeEmoji === em ? 'active' : ''}" data-pick-manage-type-emoji="${em}">${em}</button>`)
+      .join('');
   }
 
   function populateQuickBoxOptions(roomId, preferredBoxId = null) {
@@ -1379,6 +1549,7 @@
         status: 'active',
         tags: [],
         note: String(b.note || '').trim(),
+        photoUrl: String(b.photoUrl || '').trim(),
         createdAt: Number(b.createdAt) || Date.now(),
         updatedAt: Number(b.updatedAt) || Date.now()
       }));
@@ -1392,7 +1563,8 @@
         name: String(i.name).trim(),
         qty: Math.max(1, Math.min(9999, Number(i.qty) || 1)),
         note: String(i.note || '').trim(),
-        unpacked: Boolean(i.unpacked),
+        photoUrl: String(i.photoUrl || '').trim(),
+        unpacked: false,
         createdAt: Number(i.createdAt) || Date.now()
       }));
 
@@ -1542,6 +1714,7 @@
         name: p.name,
         qty: p.qty,
         note,
+        photoUrl: ui.quickPhotoUrl || '',
         unpacked: false,
         createdAt: now
       }));
@@ -1556,7 +1729,9 @@
       $('quickItemNameInput').value = '';
       $('quickItemNoteInput').value = '';
       ui.quickQty = 1;
+      ui.quickPhotoUrl = '';
       $('quickQtyVal').textContent = '1';
+      setPhotoPickerState('quick', '');
       renderAll();
       $('quickItemNameInput').focus();
 
@@ -1984,6 +2159,7 @@
         targetBox.status = 'active';
         targetBox.tags = [];
         targetBox.note = note;
+        targetBox.photoUrl = ui.boxFormPhotoUrl || '';
         targetBox.updatedAt = now;
       } else {
         targetBox = {
@@ -1995,6 +2171,7 @@
           status: 'active',
           tags: [],
           note,
+          photoUrl: ui.boxFormPhotoUrl || '',
           createdAt: now,
           updatedAt: now
         };
@@ -2008,6 +2185,7 @@
             name: p.name,
             qty: p.qty,
             note: '',
+            photoUrl: '',
             unpacked: false,
             createdAt: now
           }));
@@ -2018,7 +2196,7 @@
       renderAll();
       closeSheet();
 
-      await runCloudWrite(() =>
+      const res = await runCloudWrite(() =>
         apiRequest(`spaces/${encodeURIComponent(cloud.code)}/boxes/${encodeURIComponent(targetBox.id)}`, {
           method: 'PUT',
           body: JSON.stringify({
@@ -2027,6 +2205,10 @@
           })
         })
       );
+      if (res && res.code && res.code !== targetBox.code) {
+        targetBox.code = res.code;
+        renderAll();
+      }
       showToast('已保存');
     });
 
@@ -2083,6 +2265,7 @@
           name: p.name,
           qty: p.qty,
           note,
+          photoUrl: ui.itemFormPhotoUrl || '',
           unpacked: false,
           createdAt: now
         }));
@@ -2118,7 +2301,8 @@
       item.name = rawName;
       item.qty = ui.itemFormQty;
       item.note = note;
-      item.unpacked = $('itemFormUnpackedCheckbox').checked;
+      item.photoUrl = ui.itemFormPhotoUrl || '';
+      item.unpacked = false;
       item.boxId = targetBoxId;
 
       const targetBox = state.boxes.find((b) => b.id === targetBoxId);
@@ -2142,7 +2326,150 @@
       showToast('已保存');
     });
 
-    // ==================== Settings, Password & Backup ====================
+    // ==================== Photos & Lightbox ====================
+
+    function bindPhotoPicker(prefix, getUrl, setUrl) {
+      const fileInput = $(`${prefix}PhotoFileInput`);
+      $(`${prefix}PhotoPickBtn`).addEventListener('click', () => fileInput.click());
+      $(`${prefix}PhotoReplaceBtn`).addEventListener('click', () => fileInput.click());
+      $(`${prefix}PhotoRemoveBtn`).addEventListener('click', () => {
+        setUrl('');
+        setPhotoPickerState(prefix, '');
+      });
+      $(`${prefix}PhotoPreviewImg`).addEventListener('click', () => {
+        if (getUrl()) openLightbox(getUrl());
+      });
+      fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+          const url = await uploadPhotoFile(file);
+          setUrl(url);
+          setPhotoPickerState(prefix, url);
+          showToast('照片已添加');
+        } catch (err) {
+          showToast(err.message || '照片上传失败');
+        }
+      });
+    }
+
+    bindPhotoPicker('box', () => ui.boxFormPhotoUrl, (u) => { ui.boxFormPhotoUrl = u; });
+    bindPhotoPicker('item', () => ui.itemFormPhotoUrl, (u) => { ui.itemFormPhotoUrl = u; });
+    bindPhotoPicker('quick', () => ui.quickPhotoUrl, (u) => { ui.quickPhotoUrl = u; });
+
+    $('detailBoxPhotoWrap').addEventListener('click', () => {
+      const box = state.boxes.find((b) => b.id === ui.activeBoxId);
+      if (box && box.photoUrl) openLightbox(box.photoUrl);
+    });
+    $('itemViewPhotoWrap').addEventListener('click', () => {
+      const item = state.items.find((i) => i.id === ui.activeItemId);
+      if (item && item.photoUrl) openLightbox(item.photoUrl);
+    });
+    $('photoLightbox').addEventListener('click', closeLightbox);
+
+    // ==================== Settings, Container Types, Password & Backup ====================
+
+    $('openContainerTypesBtn').addEventListener('click', openContainerTypesSheet);
+    $('containerTypesBackBtn').addEventListener('click', () => openSheet('settingsSheet'));
+    $('openNewContainerTypeBtn').addEventListener('click', () => openContainerTypeForm(null));
+    $('containerTypeFormBackBtn').addEventListener('click', openContainerTypesSheet);
+
+    $('manageTypeEmojiPicker').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-manage-type-emoji]');
+      if (!btn) return;
+      ui.selectedManageTypeEmoji = btn.dataset.pickManageTypeEmoji;
+      renderManageTypeEmojiPicker();
+    });
+
+    $('containerTypeForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = $('containerTypeFormId').value;
+      const label = $('containerTypeNameInput').value.trim().slice(0, 12);
+      if (!label) return;
+      const duplicate = state.containerTypes.some((t) => t.label === label && t.id !== editId);
+      if (duplicate) {
+        showToast('容器类型已存在');
+        return;
+      }
+
+      if (editId) {
+        const target = state.containerTypes.find((t) => t.id === editId);
+        if (!target) return;
+        target.label = label;
+        target.emoji = ui.selectedManageTypeEmoji || '📦';
+      } else {
+        state.containerTypes.push({
+          id: uid('ctype'),
+          label,
+          emoji: ui.selectedManageTypeEmoji || '📦'
+        });
+      }
+
+      renderAll();
+      openContainerTypesSheet();
+
+      await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/container-types`, {
+          method: 'PUT',
+          body: JSON.stringify({ containerTypes: state.containerTypes })
+        })
+      );
+      showToast('已保存');
+    });
+
+    $('containerTypesManageList').addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-ctype]');
+      if (editBtn) {
+        openContainerTypeForm(editBtn.dataset.editCtype);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-ctype]');
+      if (!delBtn) return;
+      const typeId = delBtn.dataset.deleteCtype;
+      if (state.containerTypes.length <= 1) {
+        showToast('至少保留 1 种容器类型');
+        return;
+      }
+
+      const fallbackType = state.containerTypes.find((t) => t.id !== typeId);
+      const affected = state.boxes.filter((b) => (LEGACY_TYPE_MAP[b.containerType] || b.containerType) === typeId).length;
+      const msg = affected > 0
+        ? `有 ${affected} 处收纳位正在使用该类型，删除后将归入「${fallbackType.label}」，确定删除？`
+        : '确定删除该容器类型吗？';
+      if (!(await confirmDialog(msg, { confirmText: '删除' }))) return;
+
+      state.containerTypes = state.containerTypes.filter((t) => t.id !== typeId);
+      for (const b of state.boxes) {
+        if ((LEGACY_TYPE_MAP[b.containerType] || b.containerType) === typeId) {
+          b.containerType = fallbackType.id;
+        }
+      }
+      renderAll();
+
+      if (affected > 0) {
+        await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/state`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              rooms: state.rooms,
+              containerTypes: state.containerTypes,
+              boxes: state.boxes,
+              items: state.items,
+              isSample: false
+            })
+          })
+        );
+      } else {
+        await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/container-types`, {
+            method: 'PUT',
+            body: JSON.stringify({ containerTypes: state.containerTypes })
+          })
+        );
+      }
+      showToast('已删除');
+    });
 
     $('openPasswordBtn').addEventListener('click', () => {
       $('currentPwdInput').value = '';

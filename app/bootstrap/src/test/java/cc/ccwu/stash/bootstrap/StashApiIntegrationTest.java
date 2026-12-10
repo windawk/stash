@@ -9,6 +9,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -19,6 +20,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -138,25 +140,44 @@ class StashApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("杭州新家"));
 
+        // Upload an optional photo and attach it to a box whose code is auto-allocated by backend ("01")
+        MockMultipartFile photoFile = new MockMultipartFile(
+                "file", "cabinet.jpg", "image/jpeg", new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00}
+        );
+        MvcResult uploadRes = mockMvc.perform(multipart("/api/media/upload")
+                        .file(photoFile)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.url").isString())
+                .andReturn();
+        String uploadedPhotoUrl = objectMapper.readTree(uploadRes.getResponse().getContentAsString()).get("url").asText();
+
+        mockMvc.perform(get("/" + uploadedPhotoUrl))
+                .andExpect(status().isOk());
+
         mockMvc.perform(put("/api/spaces/" + spaceCode + "/boxes/box_01")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
-                                "code", "A01",
+                                "code", "IGNORED_CLIENT_CODE",
                                 "name", "",
                                 "containerType", "ctype_drybox",
                                 "roomId", "room_free",
                                 "note", "书桌下方右侧",
+                                "photoUrl", uploadedPhotoUrl,
                                 "status", "active",
                                 "tags", List.of(),
                                 "initialItems", List.of(Map.of(
                                         "id", "item_01",
                                         "name", "Type-C 数据线",
-                                        "qty", 3
+                                        "qty", 3,
+                                        "photoUrl", uploadedPhotoUrl
                                 ))
                         ))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.ok").value(true));
+                .andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.code").value("01"));
 
         // 3. Batch upsert items
         mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/batch")
@@ -178,8 +199,10 @@ class StashApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.boxes.length()").value(1))
                 .andExpect(jsonPath("$.boxes[0].roomId").value("room_free"))
+                .andExpect(jsonPath("$.boxes[0].code").value("01"))
                 .andExpect(jsonPath("$.boxes[0].containerType").value("ctype_drybox"))
                 .andExpect(jsonPath("$.boxes[0].note").value("书桌下方右侧"))
+                .andExpect(jsonPath("$.boxes[0].photoUrl").value(uploadedPhotoUrl))
                 .andExpect(jsonPath("$.containerTypes[?(@.id == 'ctype_drybox')].label").value(org.hamcrest.Matchers.hasItem("防潮箱")))
                 .andExpect(jsonPath("$.items.length()").value(2))
                 .andReturn();
@@ -383,5 +406,12 @@ class StashApiIntegrationTest {
                 Integer.class
         );
         assertThat(softDeletedSessions).isGreaterThanOrEqualTo(1);
+
+        // 8. Verify operation audit logs recorded cleanly in stash_audit_log
+        Integer auditCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_audit_log WHERE space_code = ? AND action IN ('space.rename', 'box.upsert', 'item.delete', 'box.delete')",
+                Integer.class, spaceCode
+        );
+        assertThat(auditCount).isGreaterThanOrEqualTo(4);
     }
 }

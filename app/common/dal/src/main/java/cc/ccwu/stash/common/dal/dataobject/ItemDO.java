@@ -10,6 +10,7 @@ public class ItemDO {
     private String name;
     private int qty;
     private String note;
+    private String photoUrl;
     private int isUnpacked;
     private int isDeleted;
     private long deleteVersion;
@@ -70,6 +71,14 @@ public class ItemDO {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     public int getIsUnpacked() {

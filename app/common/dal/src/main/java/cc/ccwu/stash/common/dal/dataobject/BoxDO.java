@@ -10,6 +10,7 @@ public class BoxDO {
     private String containerType;
     private String roomId;
     private String locationNote;
+    private String photoUrl;
     private int isDeleted;
     private long deleteVersion;
     private LocalDateTime gmtCreate;
@@ -69,6 +70,14 @@ public class BoxDO {
 
     public void setLocationNote(String locationNote) {
         this.locationNote = locationNote;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     public int getIsDeleted() {

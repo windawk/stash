@@ -7,6 +7,7 @@ public class ItemModel {
     private String name;
     private int qty;
     private String note;
+    private String photoUrl;
     private boolean unpacked;
     private long createdAt;
 
@@ -56,6 +57,14 @@ public class ItemModel {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     public boolean isUnpacked() {
