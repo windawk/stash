@@ -46,13 +46,10 @@ public class SpaceModel {
     }
 
     public SpaceRoleEnum resolveRole(String userId, SpaceMemberModel membership) {
-        if (membership != null) {
-            return membership.getRole();
-        }
-        if (isOwnedBy(userId, null) && hasOwner()) {
+        if (isOwnedBy(userId, membership) && hasOwner()) {
             return SpaceRoleEnum.OWNER;
         }
-        return SpaceRoleEnum.GUEST;
+        return SpaceRoleEnum.VIEWER;
     }
 
     public String getId() {

@@ -2,6 +2,7 @@ package cc.ccwu.stash.core.model.enums;
 
 public enum SpaceRoleEnum {
     OWNER("owner"),
+    VIEWER("viewer"),
     EDITOR("editor"),
     GUEST("guest");
 
@@ -17,13 +18,13 @@ public enum SpaceRoleEnum {
 
     public static SpaceRoleEnum fromCode(String code) {
         if (code == null) {
-            return GUEST;
+            return VIEWER;
         }
         for (SpaceRoleEnum role : values()) {
             if (role.code.equalsIgnoreCase(code)) {
                 return role;
             }
         }
-        return EDITOR;
+        return VIEWER;
     }
 }

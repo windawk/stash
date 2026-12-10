@@ -78,9 +78,9 @@ public class SpaceFacadeImpl implements SpaceFacade {
     @Override
     public SpaceBundleResult getSpace(String code, AuthUserDTO authUser) {
         return serviceTemplate.execute("space.get", () -> {
-            AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
-            SpaceBundleModel bundle = spaceDomainService.loadBundle(access.space(), user.id(), access.membership());
+            String userId = authUser != null ? authUser.id() : null;
+            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, userId);
+            SpaceBundleModel bundle = spaceDomainService.loadBundle(access.space(), userId, access.membership());
             return SpaceFacadeConverter.toBundleResult(bundle, null);
         });
     }
@@ -99,7 +99,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
                 if (!space.hasOwner()) {
                     spaceDomainService.claimOwnership(space.getId(), user.id(), now);
                 } else {
-                    spaceDomainService.addMemberIfAbsent(user.id(), space.getId(), SpaceRoleEnum.EDITOR, now);
+                    spaceDomainService.addMemberIfAbsent(user.id(), space.getId(), SpaceRoleEnum.VIEWER, now);
                 }
                 nextMembership = spaceDomainService.findMembership(user.id(), space.getId());
             }
@@ -181,7 +181,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public RenameSpaceResult renameSpace(String code, String rawName, AuthUserDTO authUser) {
         return serviceTemplate.execute("space.rename", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             String name = TextNormalizer.truncate(TextNormalizer.trimOrEmpty(rawName), 32);
             if (name.isEmpty()) {
                 throw new BizException(ErrorCodeEnum.PARAM_INVALID, "空间名称不能为空");
@@ -202,7 +202,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public SpaceBundleResult replaceState(String code, StateSyncRequest req, AuthUserDTO authUser) {
         return serviceTemplate.execute("space.replaceState", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
 
             SpaceModel refreshed = spaceDomainService.replaceState(
@@ -225,7 +225,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult updateRooms(String code, List<RoomDTO> rooms, AuthUserDTO authUser) {
         return serviceTemplate.execute("space.updateRooms", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             if (rooms == null || rooms.isEmpty()) {
                 throw new BizException(ErrorCodeEnum.PARAM_INVALID, "区域列表不能为空");
             }
@@ -240,7 +240,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult updateContainerTypes(String code, List<ContainerTypeDTO> containerTypes, AuthUserDTO authUser) {
         return serviceTemplate.execute("space.updateContainerTypes", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             if (containerTypes == null || containerTypes.isEmpty()) {
                 throw new BizException(ErrorCodeEnum.PARAM_INVALID, "容器类型列表不能为空");
             }
@@ -259,7 +259,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult upsertBox(String code, String boxId, BoxDTO req, AuthUserDTO authUser) {
         return serviceTemplate.execute("box.upsert", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             BoxModel box = SpaceFacadeConverter.toBoxModel(boxId, req);
             List<ItemModel> initialItems = req != null ? SpaceFacadeConverter.toItemModels(req.getInitialItems()) : null;
@@ -273,7 +273,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult deleteBox(String code, String boxId, AuthUserDTO authUser) {
         return serviceTemplate.execute("box.delete", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             spaceDomainService.deleteBox(access.space().getId(), boxId, now);
             return new MutationResult(now);
@@ -285,7 +285,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult batchUpsertItems(String code, List<ItemDTO> items, AuthUserDTO authUser) {
         return serviceTemplate.execute("item.batchUpsert", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             spaceDomainService.batchUpsertItems(access.space().getId(), SpaceFacadeConverter.toItemModels(items), now);
             return new MutationResult(now);
@@ -297,7 +297,7 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult upsertItem(String code, String itemId, ItemDTO req, AuthUserDTO authUser) {
         return serviceTemplate.execute("item.upsert", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             ItemModel item = SpaceFacadeConverter.toItemModel(itemId, req);
             spaceDomainService.upsertItem(access.space().getId(), item, now);
@@ -310,11 +310,19 @@ public class SpaceFacadeImpl implements SpaceFacade {
     public MutationResult deleteItem(String code, String itemId, AuthUserDTO authUser) {
         return serviceTemplate.execute("item.delete", () -> {
             AuthUserDTO user = requireAuthUser(authUser);
-            SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             spaceDomainService.deleteItem(access.space().getId(), itemId, now);
             return new MutationResult(now);
         });
+    }
+
+    private SpaceDomainService.SpaceAccessContext requireOwnerAccess(String code, AuthUserDTO user) {
+        SpaceDomainService.SpaceAccessContext access = spaceDomainService.requireAccessibleSpace(code, user.id());
+        if (!access.space().isOwnedBy(user.id(), access.membership())) {
+            throw new BizException(ErrorCodeEnum.FORBIDDEN, "只读共享空间不可修改");
+        }
+        return access;
     }
 
     private AuthUserDTO requireAuthUser(AuthUserDTO authUser) {

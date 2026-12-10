@@ -82,14 +82,16 @@
             <div class="brand-title-row">
               <button type="button" class="space-switcher-btn" id="openSpaceSheetBtn" aria-label="切换空间">
                 <span class="brand-title" id="brandTitle">我的收纳</span>
-                <span class="space-switcher-caret" aria-hidden="true">▾</span>
+                <span class="space-switcher-caret" id="spaceSwitcherCaret" aria-hidden="true">▾</span>
               </button>
+              <span class="readonly-badge hidden" id="readOnlyBadge">只读</span>
             </div>
             <p class="brand-stats" id="headerStats">0 处 · 0 件</p>
           </div>
         </div>
 
         <div class="header-actions">
+          <button type="button" class="mini-pill-btn hidden" id="visitorLoginBtn">登录</button>
           <button type="button" class="icon-btn" id="openRoomsBtn" aria-label="区域">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>
@@ -165,14 +167,14 @@
     </div>
     <div class="sheet-body form-stack">
       <div class="entity-list" id="mySpacesList"></div>
-      <div class="sheet-footer-actions">
-        <button type="button" class="btn btn-primary" id="openCreateSpaceBtn">＋ 新建空间</button>
-        <button type="button" class="btn btn-secondary" id="openJoinSpaceBtn">加入共享空间</button>
-      </div>
+      <button type="button" class="add-box-dashed-card" id="openCreateSpaceBtn">
+        <span aria-hidden="true">＋</span>
+        <span>新建空间</span>
+      </button>
     </div>
   </section>
 
-  <!-- Space Edit (Edit) -->
+  <!-- Space Edit (Edit Name / Delete Only) -->
   <section class="sheet hidden" id="spaceEditSheet" role="dialog" aria-modal="true" aria-labelledby="spaceEditTitle">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
@@ -201,32 +203,6 @@
           </div>
         </div>
       </form>
-
-      <div class="section-card" id="spaceShareSection">
-        <div class="section-card-head">
-          <span class="section-card-title">共享协作</span>
-          <label class="switch-toggle" aria-label="开启共享">
-            <input type="checkbox" id="shareEnabledCheckbox" checked />
-            <span class="switch-slider"></span>
-          </label>
-        </div>
-
-        <div class="share-code-bar">
-          <div class="share-code-meta">
-            <span class="share-code-label">同步码</span>
-            <span class="share-code-val" id="editSpaceCodeDisplay">------</span>
-          </div>
-          <div class="share-code-btns">
-            <button type="button" class="mini-pill-btn" id="copySyncCodeBtn">复制</button>
-            <button type="button" class="mini-pill-btn" id="rotateCodeBtn">重置</button>
-          </div>
-        </div>
-
-        <div class="share-actions-row">
-          <button type="button" class="btn btn-secondary btn-block" id="copyShareLinkBtn">复制分享链接</button>
-          <button type="button" class="btn btn-secondary hidden" id="nativeShareBtn">分享</button>
-        </div>
-      </div>
 
       <div class="danger-zone" id="deleteSpaceWrap">
         <button type="button" class="btn btn-danger-ghost btn-block" id="deleteSpaceBtn">删除空间</button>
@@ -259,35 +235,6 @@
           <input type="text" id="createSpaceNameInput" class="field-input" maxlength="32" required placeholder="如：杭州新家、工作室" />
         </div>
         <button type="submit" class="btn btn-primary btn-block">创建</button>
-      </form>
-    </div>
-  </section>
-
-  <!-- Space Join -->
-  <section class="sheet hidden" id="spaceJoinSheet" role="dialog" aria-modal="true" aria-labelledby="spaceJoinTitle">
-    <div class="sheet-handle"></div>
-    <div class="sheet-header">
-      <div class="sheet-header-left">
-        <button type="button" class="icon-btn icon-btn-sm" id="spaceJoinBackBtn" aria-label="返回">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m15 18-6-6 6-6"/>
-          </svg>
-        </button>
-        <h2 class="sheet-title" id="spaceJoinTitle">加入共享空间</h2>
-      </div>
-      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <path d="M18 6 6 18M6 6l12 12"/>
-        </svg>
-      </button>
-    </div>
-    <div class="sheet-body">
-      <form id="joinSpaceForm" class="form-stack">
-        <div class="form-field">
-          <label class="field-label" for="joinCodeInput">同步码</label>
-          <input type="text" id="joinCodeInput" class="field-input field-input-code" placeholder="输入 6 位同步码" maxlength="12" required autocomplete="off" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">加入</button>
       </form>
     </div>
   </section>
@@ -472,7 +419,7 @@
         <div class="item-view-note-text" id="itemViewNoteText"></div>
       </div>
 
-      <div class="sheet-footer-actions">
+      <div class="sheet-footer-actions" id="itemViewActions">
         <button type="button" class="btn btn-primary" id="itemViewEditBtn">编辑</button>
         <button type="button" class="btn btn-danger-ghost" id="itemViewDeleteBtn">删除</button>
       </div>

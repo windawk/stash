@@ -84,8 +84,16 @@ class StashApiIntegrationTest {
         String tokenA = regAJson.get("token").asText();
         String spaceCode = regAJson.get("activeBundle").get("space").get("code").asText();
 
-        // Unauthenticated GET of an existing space must also return 401
+        // Unauthenticated GET of a shared space is allowed in read-only viewer mode
         mockMvc.perform(get("/api/spaces/" + spaceCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.space.isOwner").value(false))
+                .andExpect(jsonPath("$.space.role").value("viewer"));
+
+        // Unauthenticated write to a shared space must be rejected with 401
+        mockMvc.perform(patch("/api/spaces/" + spaceCode)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "未登录篡改"))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("STASH_4010"));
 
@@ -254,7 +262,28 @@ class StashApiIntegrationTest {
         mockMvc.perform(post("/api/spaces/" + spaceCode + "/join")
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.space.role").value("editor"));
+                .andExpect(jsonPath("$.space.isOwner").value(false))
+                .andExpect(jsonPath("$.space.role").value("viewer"));
+
+        // Joined viewer (Bob) cannot modify Alice's shared space -> 403
+        mockMvc.perform(patch("/api/spaces/" + spaceCode)
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "访客试图改名"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STASH_4030"));
+
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/boxes/evil_box")
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("code", "99", "containerType", "box", "roomId", "room_free"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STASH_4030"));
+
+        mockMvc.perform(delete("/api/spaces/" + spaceCode + "/items/item_01")
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("STASH_4030"));
 
         mockMvc.perform(post("/api/spaces/" + spaceCode + "/leave")
                         .header("Authorization", "Bearer " + tokenB))

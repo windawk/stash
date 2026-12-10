@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stash-v5';
+const CACHE_NAME = 'stash-v6';
 const ASSETS = [
   './',
   './index.html',

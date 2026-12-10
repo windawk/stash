@@ -94,7 +94,7 @@ public class AuthFacadeImpl implements AuthFacade {
                         spaceDomainService.claimOwnership(candidate.getId(), userId, now);
                         activeSpace = spaceDomainService.findByRawCode(candidate.getCode());
                     } else if (candidate.canAccess(userId, null)) {
-                        spaceDomainService.addMemberIfAbsent(userId, candidate.getId(), SpaceRoleEnum.EDITOR, now);
+                        spaceDomainService.addMemberIfAbsent(userId, candidate.getId(), SpaceRoleEnum.VIEWER, now);
                         activeSpace = candidate;
                     }
                 }
@@ -157,7 +157,7 @@ public class AuthFacadeImpl implements AuthFacade {
                         if (!candidate.hasOwner() && !candidate.isSample()) {
                             spaceDomainService.claimOwnership(candidate.getId(), user.getId(), now);
                         } else if (candidate.hasOwner()) {
-                            spaceDomainService.addMemberIfAbsent(user.getId(), candidate.getId(), SpaceRoleEnum.EDITOR, now);
+                            spaceDomainService.addMemberIfAbsent(user.getId(), candidate.getId(), SpaceRoleEnum.VIEWER, now);
                         }
                     }
                 }

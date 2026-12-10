@@ -2969,3 +2969,25 @@ mark.hl {
   background: var(--red);
   color: #FFFFFF;
 }
+
+/* Read-only Share Badge */
+.readonly-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  flex-shrink: 0;
+}
+
+.row-icon-btn-share {
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+}
+
+.row-icon-btn-share:hover,
+.row-icon-btn-share:active {
+  background: var(--accent);
+  color: #FFFFFF;
+}

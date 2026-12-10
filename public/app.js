@@ -37,6 +37,7 @@
   const ROOM_EMOJIS = ['🛋️', '🛏️', '💻', '🍳', '🚿', '🌿', '🚪', '🧸', '🚗', '🏢', '📦', '🎒', '🏕️', '🧺'];
   const TYPE_EMOJIS = ['📦', '🗳️', '🗄️', '🚪', '🪟', '🧺', '🎒', '🧳', '📍', '👜', '🧰', '🗂️', '🛍️', '🪣', '🗃️', '🧴'];
 
+  const SHARE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
   const EDIT_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
   const DELETE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>`;
 
@@ -63,6 +64,7 @@
     name: '我的收纳',
     shareEnabled: true,
     isOwner: true,
+    readOnly: false,
     role: 'owner',
     version: 0
   };
@@ -357,8 +359,9 @@
     cloud.code = data.space.code || '';
     cloud.name = data.space.name || '我的收纳';
     cloud.shareEnabled = data.space.shareEnabled !== false;
-    cloud.isOwner = data.space.isOwner !== false;
-    cloud.role = data.space.role || 'owner';
+    cloud.isOwner = Boolean(auth.user) && data.space.isOwner !== false;
+    cloud.readOnly = !cloud.isOwner;
+    cloud.role = data.space.role || (cloud.isOwner ? 'owner' : 'viewer');
     cloud.version = Number(data.space.version) || 0;
 
     state.rooms = ensureFreeRoom(data.rooms);
@@ -476,6 +479,20 @@
     }
 
     if (!auth.token) {
+      if (auth.pendingShareCode) {
+        const shareCode = auth.pendingShareCode;
+        try {
+          const bundle = await apiRequest(`spaces/${encodeURIComponent(shareCode)}`, { method: 'GET' });
+          auth.user = null;
+          auth.spaces = [];
+          showAppShell();
+          applyCloudBundle(bundle);
+          return;
+        } catch {
+          showAuthGate('分享链接无效或已失效');
+          return;
+        }
+      }
       showAuthGate();
       return;
     }
@@ -488,6 +505,15 @@
       await loadInitialSpaceForAuthedUser();
     } catch {
       saveAuthStorage('', null);
+      if (auth.pendingShareCode) {
+        try {
+          const bundle = await apiRequest(`spaces/${encodeURIComponent(auth.pendingShareCode)}`, { method: 'GET' });
+          auth.spaces = [];
+          showAppShell();
+          applyCloudBundle(bundle);
+          return;
+        } catch {}
+      }
       showAuthGate();
     }
   }
@@ -571,6 +597,24 @@
     $('brandTitle').textContent = cloud.name || '我的收纳';
     $('headerStats').textContent = `${state.boxes.length} 处 · ${state.items.length} 件`;
     $('sortLabel').textContent = ui.sortBy === 'code' ? '按编号' : '按更新';
+    renderReadOnlyControls();
+  }
+
+  function renderReadOnlyControls() {
+    const isReadOnly = cloud.readOnly;
+    const isAuthed = Boolean(auth.user);
+
+    $('readOnlyBadge').classList.toggle('hidden', !isReadOnly);
+    $('spaceSwitcherCaret').classList.toggle('hidden', !isAuthed);
+    $('openSpaceSheetBtn').disabled = !isAuthed;
+
+    $('visitorLoginBtn').classList.toggle('hidden', isAuthed);
+    $('openRoomsBtn').classList.toggle('hidden', isReadOnly || !isAuthed);
+    $('openSettingsBtn').classList.toggle('hidden', !isAuthed);
+    $('openQuickAddBtn').classList.toggle('hidden', isReadOnly);
+    $('openNewItemBtn').classList.toggle('hidden', isReadOnly);
+    $('itemViewActions').classList.toggle('hidden', isReadOnly);
+    $('openBackupFromSettingsBtn').classList.toggle('hidden', isReadOnly);
   }
 
   function renderAccountUi() {
@@ -653,10 +697,14 @@
                   </div>
                   <div class="box-card-meta">${escapeHtml(room.emoji)} ${escapeHtml(room.name)} · ${boxItems.length} 项</div>
                 </div>
-                <div class="card-action-group">
-                  <button type="button" class="row-icon-btn" data-edit-box="${escapeHtml(box.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
-                  <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-box="${escapeHtml(box.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
-                </div>
+                ${
+                  cloud.readOnly
+                    ? ''
+                    : `<div class="card-action-group">
+                         <button type="button" class="row-icon-btn" data-edit-box="${escapeHtml(box.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
+                         <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-box="${escapeHtml(box.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
+                       </div>`
+                }
               </div>
             </div>
             ${
@@ -669,12 +717,14 @@
       })
       .join('');
 
-    html += `
-      <button type="button" class="add-box-dashed-card" id="inlineNewBoxBtn">
-        <span aria-hidden="true">＋</span>
-        <span>新建收纳位</span>
-      </button>
-    `;
+    if (!cloud.readOnly) {
+      html += `
+        <button type="button" class="add-box-dashed-card" id="inlineNewBoxBtn">
+          <span aria-hidden="true">＋</span>
+          <span>新建收纳位</span>
+        </button>
+      `;
+    }
 
     $('boxList').innerHTML = html;
   }
@@ -723,10 +773,14 @@
           <article class="search-hit-v3" data-view-item="${escapeHtml(item.id)}" tabindex="0" role="button">
             <div class="search-hit-region-row">
               <span class="search-hit-region-badge">${escapeHtml(room.emoji)} ${highlightText(room.name, rawQuery)}</span>
-              <div class="card-action-group">
-                <button type="button" class="row-icon-btn" data-edit-item="${escapeHtml(item.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
-                <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-item="${escapeHtml(item.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
-              </div>
+              ${
+                cloud.readOnly
+                  ? ''
+                  : `<div class="card-action-group">
+                       <button type="button" class="row-icon-btn" data-edit-item="${escapeHtml(item.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
+                       <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-item="${escapeHtml(item.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
+                     </div>`
+              }
             </div>
             <div class="search-hit-location-row">
               <span class="search-hit-box-code">#${highlightText(box.code, rawQuery)}</span>
@@ -795,17 +849,17 @@
             <button type="button" class="space-item-main" data-switch-space="${escapeHtml(sp.code)}">
               <div class="space-item-top">
                 <span class="space-item-name">${escapeHtml(sp.name)}</span>
-                <span class="space-item-role">${isOwner ? '拥有' : '协作'}</span>
-                ${sp.shareEnabled ? `<span class="space-share-pill">共享</span>` : ''}
+                ${!isOwner ? `<span class="readonly-badge">只读</span>` : ''}
               </div>
-              <div class="space-item-meta">${escapeHtml(sp.code)} · ${sp.boxCount || 0} 处 · ${sp.itemCount || 0} 件</div>
+              <div class="space-item-meta">${sp.boxCount || 0} 处 · ${sp.itemCount || 0} 件</div>
             </button>
             <div class="card-action-group">
               ${
                 isOwner
-                  ? `<button type="button" class="row-icon-btn" data-edit-space="${escapeHtml(sp.code)}" aria-label="编辑空间">${EDIT_ICON_SVG}</button>
+                  ? `<button type="button" class="row-icon-btn row-icon-btn-share" data-share-space="${escapeHtml(sp.code)}" aria-label="分享链接">${SHARE_ICON_SVG}</button>
+                     <button type="button" class="row-icon-btn" data-edit-space="${escapeHtml(sp.code)}" aria-label="编辑空间">${EDIT_ICON_SVG}</button>
                      <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-space="${escapeHtml(sp.code)}" aria-label="删除空间">${DELETE_ICON_SVG}</button>`
-                  : `<button type="button" class="mini-pill-btn mini-pill-danger" data-leave-space="${escapeHtml(sp.code)}">退出</button>`
+                  : `<button type="button" class="mini-pill-btn mini-pill-danger" data-leave-space="${escapeHtml(sp.code)}">移除</button>`
               }
             </div>
           </div>
@@ -816,20 +870,12 @@
 
   function openSpaceEditSheet(targetCode) {
     const sp = auth.spaces.find((s) => s.code === targetCode);
-    if (!sp) return;
+    if (!sp || sp.role !== 'owner') return;
     ui.editingSpaceCode = sp.code;
-    const isOwner = sp.role === 'owner';
-    const shareEnabled = sp.code === cloud.code ? cloud.shareEnabled : sp.shareEnabled !== false;
 
     $('editSpaceCode').value = sp.code;
     $('renameSpaceInput').value = sp.name || '';
-    $('editSpaceCodeDisplay').textContent = sp.code;
-    $('shareEnabledCheckbox').checked = shareEnabled;
-    $('spaceShareSection').classList.toggle('hidden', !isOwner);
-    $('deleteSpaceWrap').classList.toggle('hidden', !isOwner);
-    if (navigator.share) {
-      $('nativeShareBtn').classList.remove('hidden');
-    }
+    $('deleteSpaceWrap').classList.remove('hidden');
     openSheet('spaceEditSheet');
   }
 
@@ -948,6 +994,7 @@
     $('detailBoxTitle').textContent = `${type.emoji} ${formatBoxTypeWithNote(box)}`;
     $('detailBoxSub').textContent = `${room.emoji} ${room.name}`;
     $('detailItemsCount').textContent = `物品 (${items.length})`;
+    $('openNewItemBtn').classList.toggle('hidden', cloud.readOnly);
 
     if (items.length === 0) {
       $('detailItemsList').innerHTML = `<div class="detail-empty">暂无物品</div>`;
@@ -969,10 +1016,14 @@
                 <span class="item-qty-badge">×${item.qty}</span>
               </div>
             </button>
-            <div class="card-action-group">
-              <button type="button" class="row-icon-btn" data-edit-item="${escapeHtml(item.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
-              <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-item="${escapeHtml(item.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
-            </div>
+            ${
+              cloud.readOnly
+                ? ''
+                : `<div class="card-action-group">
+                     <button type="button" class="row-icon-btn" data-edit-item="${escapeHtml(item.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
+                     <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-item="${escapeHtml(item.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
+                   </div>`
+            }
           </div>
         `;
       })
@@ -980,6 +1031,7 @@
   }
 
   function openBoxForm(boxId = null) {
+    if (cloud.readOnly) return;
     const editing = boxId ? state.boxes.find((b) => b.id === boxId) : null;
     $('boxFormId').value = editing ? editing.id : '';
     $('boxFormTitle').textContent = editing ? '编辑收纳位' : '新建收纳位';
@@ -1086,9 +1138,11 @@
     const note = String(item.note || '').trim();
     $('itemViewNoteText').textContent = note;
     $('itemViewNoteCard').classList.toggle('hidden', !note);
+    $('itemViewActions').classList.toggle('hidden', cloud.readOnly);
   }
 
   function openItemCreate(boxId) {
+    if (cloud.readOnly) return;
     ui.activeBoxId = boxId;
     ui.itemFormQty = 1;
     ui.itemFormReturnTo = 'boxDetailSheet';
@@ -1109,6 +1163,7 @@
   }
 
   function openItemEdit(itemId, returnTo = null) {
+    if (cloud.readOnly) return;
     const item = state.items.find((i) => i.id === itemId);
     if (!item) return;
     const currentBox = state.boxes.find((b) => b.id === item.boxId);
@@ -1197,6 +1252,7 @@
   // ==================== Quick Add Item (Continuous Entry) ====================
 
   function openQuickAddSheet() {
+    if (cloud.readOnly) return;
     if (state.boxes.length === 0) {
       showToast('请先新建收纳位');
       openBoxForm(null);
@@ -1515,10 +1571,21 @@
     });
 
     // Header Actions
-    $('openSpaceSheetBtn').addEventListener('click', openSpaceSheet);
-    $('openRoomsBtn').addEventListener('click', openRoomsSheet);
+    $('visitorLoginBtn').addEventListener('click', () => {
+      auth.pendingShareCode = '';
+      clearShareCodeFromUrl();
+      showAuthGate();
+    });
+    $('openSpaceSheetBtn').addEventListener('click', () => {
+      if (auth.user) openSpaceSheet();
+    });
+    $('openRoomsBtn').addEventListener('click', () => {
+      if (!cloud.readOnly) openRoomsSheet();
+    });
     $('openSettingsBtn').addEventListener('click', () => {
+      if (!auth.user) return;
       renderAccountUi();
+      renderReadOnlyControls();
       openSheet('settingsSheet');
     });
 
@@ -1603,6 +1670,13 @@
     // ==================== Level 1: Space Events ====================
 
     $('mySpacesList').addEventListener('click', async (e) => {
+      const shareBtn = e.target.closest('[data-share-space]');
+      if (shareBtn) {
+        const targetCode = shareBtn.dataset.shareSpace;
+        const url = buildShareUrl(targetCode);
+        copyText(url).then(() => showToast('已复制只读分享链接'));
+        return;
+      }
       const editBtn = e.target.closest('[data-edit-space]');
       if (editBtn) {
         openSpaceEditSheet(editBtn.dataset.editSpace);
@@ -1616,7 +1690,8 @@
       const leaveBtn = e.target.closest('[data-leave-space]');
       if (leaveBtn) {
         const targetCode = leaveBtn.dataset.leaveSpace;
-        if (!(await confirmDialog(`确定退出共享空间 ${targetCode} 吗？`, { confirmText: '退出' }))) return;
+        const sp = auth.spaces.find((s) => s.code === targetCode);
+        if (!(await confirmDialog(`确定移除「${sp ? sp.name : targetCode}」吗？`, { confirmText: '移除' }))) return;
         const res = await runCloudWrite(() =>
           apiRequest(`spaces/${encodeURIComponent(targetCode)}/leave`, {
             method: 'POST',
@@ -1631,7 +1706,7 @@
           } else {
             renderSpaceSheet();
           }
-          showToast('已退出');
+          showToast('已移除');
         }
         return;
       }
@@ -1658,15 +1733,8 @@
       $('createSpaceNameInput').focus();
     });
 
-    $('openJoinSpaceBtn').addEventListener('click', () => {
-      $('joinCodeInput').value = '';
-      openSheet('spaceJoinSheet');
-      $('joinCodeInput').focus();
-    });
-
     $('spaceEditBackBtn').addEventListener('click', openSpaceSheet);
     $('spaceCreateBackBtn').addEventListener('click', openSpaceSheet);
-    $('spaceJoinBackBtn').addEventListener('click', openSpaceSheet);
 
     $('createSpaceForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1693,23 +1761,6 @@
       }
     });
 
-    $('joinSpaceForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const code = $('joinCodeInput').value.trim().toUpperCase();
-      if (!code) return;
-      const res = await runCloudWrite(() =>
-        apiRequest(`spaces/${encodeURIComponent(code)}/join`, {
-          method: 'POST',
-          body: '{}'
-        })
-      );
-      if (res) {
-        applyCloudBundle(res);
-        closeSheet();
-        showToast(`已加入「${cloud.name}」`);
-      }
-    });
-
     $('renameSpaceForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = $('editSpaceCode').value;
@@ -1731,68 +1782,6 @@
         renderAll();
         showToast('已保存');
       }
-    });
-
-    $('shareEnabledCheckbox').addEventListener('change', async (e) => {
-      const code = $('editSpaceCode').value;
-      const enabled = e.target.checked;
-      const res = await runCloudWrite(() =>
-        apiRequest(`spaces/${encodeURIComponent(code)}/share`, {
-          method: 'PATCH',
-          body: JSON.stringify({ shareEnabled: enabled })
-        })
-      );
-      if (res) {
-        if (code === cloud.code) cloud.shareEnabled = res.shareEnabled;
-        if (Array.isArray(res.spaces)) auth.spaces = res.spaces;
-        showToast(res.shareEnabled ? '已开启共享' : '已关闭共享');
-      } else {
-        e.target.checked = !enabled;
-      }
-    });
-
-    $('copySyncCodeBtn').addEventListener('click', () => {
-      const code = $('editSpaceCode').value || cloud.code;
-      copyText(code).then(() => showToast('已复制同步码'));
-    });
-
-    $('rotateCodeBtn').addEventListener('click', async () => {
-      const code = $('editSpaceCode').value;
-      if (!(await confirmDialog('重置后原同步码将失效，确定重置？', { confirmText: '重置', danger: false }))) return;
-      const res = await runCloudWrite(() =>
-        apiRequest(`spaces/${encodeURIComponent(code)}/share`, {
-          method: 'PATCH',
-          body: JSON.stringify({ rotateCode: true })
-        })
-      );
-      if (res && res.code) {
-        if (code === cloud.code) {
-          cloud.code = res.code;
-          try {
-            localStorage.setItem(LAST_SPACE_CODE_KEY, cloud.code);
-          } catch {}
-        }
-        $('editSpaceCode').value = res.code;
-        $('editSpaceCodeDisplay').textContent = res.code;
-        ui.editingSpaceCode = res.code;
-        if (Array.isArray(res.spaces)) auth.spaces = res.spaces;
-        showToast(`新同步码 ${res.code}`);
-      }
-    });
-
-    $('copyShareLinkBtn').addEventListener('click', () => {
-      const code = $('editSpaceCode').value || cloud.code;
-      copyText(buildShareUrl(code)).then(() => showToast('已复制链接'));
-    });
-
-    $('nativeShareBtn').addEventListener('click', () => {
-      if (!navigator.share) return;
-      const code = $('editSpaceCode').value || cloud.code;
-      const sp = auth.spaces.find((s) => s.code === code);
-      navigator.share({
-        title: `Stash - ${sp ? sp.name : cloud.name}`,
-        url: buildShareUrl(code)
-      }).catch(() => {});
     });
 
     $('deleteSpaceBtn').addEventListener('click', () => {
