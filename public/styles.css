@@ -2896,3 +2896,76 @@ mark.hl {
   font-size: 15px;
   padding: 5px 11px;
 }
+
+/* Floating Quick Add Item Pill */
+.app-shell-clean {
+  padding-bottom: calc(88px + var(--safe-bottom));
+}
+
+.fab-quick-add {
+  position: fixed;
+  right: max(18px, calc(50% - 252px));
+  bottom: calc(20px + var(--safe-bottom));
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: var(--shadow-md);
+  z-index: 30;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.fab-quick-add:active {
+  transform: scale(0.95);
+}
+
+/* Custom In-App Confirm Dialog */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 21, 18, 0.52);
+  z-index: 65;
+  animation: fadeIn 0.15s ease;
+}
+
+.confirm-modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(calc(100% - 48px), 340px);
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 22px 20px 18px;
+  box-shadow: var(--shadow-lg);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.confirm-msg {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.btn-danger-solid {
+  background: var(--red);
+  color: #FFFFFF;
+}

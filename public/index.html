@@ -139,6 +139,12 @@
         <div class="box-list" id="boxList"></div>
       </section>
     </main>
+
+    <!-- Quick Add Item Floating Button -->
+    <button type="button" class="fab-quick-add" id="openQuickAddBtn" aria-label="快速添加物品">
+      <span aria-hidden="true">＋</span>
+      <span>记物品</span>
+    </button>
   </div>
 
   <!-- Sheet Backdrop -->
@@ -356,19 +362,6 @@
         </div>
       </div>
       <div class="sheet-header-actions">
-        <button type="button" class="icon-btn icon-btn-sm" id="detailEditBoxBtn" aria-label="编辑收纳位">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 20h9"/>
-            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
-          </svg>
-        </button>
-        <button type="button" class="icon-btn icon-btn-sm icon-btn-danger" id="detailDeleteBoxBtn" aria-label="删除收纳位">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 6h18"/>
-            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>
-          </svg>
-        </button>
         <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <path d="M18 6 6 18M6 6l12 12"/>
@@ -687,6 +680,66 @@
       <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
     </div>
   </section>
+
+  <!-- Quick Add Item Sheet (Continuous Entry: keeps Room & Box selected) -->
+  <section class="sheet hidden" id="quickAddSheet" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="quickAddTitle">快速添加物品</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="quickAddForm" class="form-stack">
+        <div class="move-box-panel">
+          <div class="form-field">
+            <label class="field-label" for="quickRoomSelect">区域</label>
+            <select id="quickRoomSelect" class="field-select"></select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="quickBoxSelect">收纳位</label>
+            <select id="quickBoxSelect" class="field-select"></select>
+            <div class="move-box-empty hidden" id="quickBoxEmpty">该区域暂无收纳位</div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="quickItemNameInput">物品名称</label>
+          <input type="text" id="quickItemNameInput" class="field-input" required maxlength="120" placeholder="如：充电线、充电宝*2" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label class="field-label">数量</label>
+            <div class="qty-control">
+              <button type="button" class="qty-btn" id="quickQtyMinus" aria-label="减少">−</button>
+              <span class="qty-val" id="quickQtyVal">1</span>
+              <button type="button" class="qty-btn" id="quickQtyPlus" aria-label="增加">＋</button>
+            </div>
+          </div>
+          <div class="form-field form-field-grow">
+            <label class="field-label" for="quickItemNoteInput">备注</label>
+            <input type="text" id="quickItemNoteInput" class="field-input" placeholder="选填" maxlength="200" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="quickAddSubmitBtn">添加</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Custom In-App Confirm Modal (Replaces native window.confirm to prevent mobile WebView popup blocks) -->
+  <div class="confirm-backdrop hidden" id="confirmBackdrop"></div>
+  <div class="confirm-modal hidden" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmMessage">
+    <p class="confirm-msg" id="confirmMessage"></p>
+    <div class="confirm-actions">
+      <button type="button" class="btn btn-secondary" id="confirmCancelBtn">取消</button>
+      <button type="button" class="btn btn-danger-solid" id="confirmOkBtn">确定</button>
+    </div>
+  </div>
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 

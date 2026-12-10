@@ -81,12 +81,16 @@
     formAutoCode: '01',
     itemFormQty: 1,
     itemFormReturnTo: null,
+    quickQty: 1,
+    quickRoomId: null,
+    quickBoxId: null,
     selectedRoomEmoji: '📦',
     selectedCustomTypeEmoji: '🧰'
   };
 
   let writeChain = Promise.resolve();
   let toastTimer = null;
+  let confirmResolver = null;
 
   // ==================== Utilities ====================
 
@@ -122,6 +126,34 @@
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+  }
+
+  function confirmDialog(message, { confirmText = '确定', danger = true } = {}) {
+    if (confirmResolver) {
+      confirmResolver(false);
+      confirmResolver = null;
+    }
+    $('confirmMessage').textContent = message;
+    const okBtn = $('confirmOkBtn');
+    okBtn.textContent = confirmText;
+    okBtn.classList.toggle('btn-danger-solid', danger);
+    okBtn.classList.toggle('btn-primary', !danger);
+    $('confirmBackdrop').classList.remove('hidden');
+    $('confirmModal').classList.remove('hidden');
+
+    return new Promise((resolve) => {
+      confirmResolver = resolve;
+    });
+  }
+
+  function closeConfirmDialog(accepted) {
+    $('confirmBackdrop').classList.add('hidden');
+    $('confirmModal').classList.add('hidden');
+    if (confirmResolver) {
+      const resolve = confirmResolver;
+      confirmResolver = null;
+      resolve(Boolean(accepted));
+    }
   }
 
   function copyText(text) {
@@ -810,7 +842,7 @@
   async function deleteSpaceByCode(targetCode) {
     const sp = auth.spaces.find((s) => s.code === targetCode);
     const label = sp ? `「${sp.name}」` : targetCode;
-    if (!confirm(`确定删除空间${label}及其全部收纳数据吗？`)) return;
+    if (!(await confirmDialog(`确定删除空间${label}及其全部收纳数据吗？`, { confirmText: '删除' }))) return;
 
     const res = await runCloudWrite(() =>
       apiRequest(`spaces/${encodeURIComponent(targetCode)}`, { method: 'DELETE' })
@@ -1001,7 +1033,7 @@
     const msg = itemCount > 0
       ? `确定删除 ${formatBoxSelectLabel(box)} 及其中的 ${itemCount} 件物品吗？`
       : `确定删除 ${formatBoxSelectLabel(box)} 吗？`;
-    if (!confirm(msg)) return;
+    if (!(await confirmDialog(msg, { confirmText: '删除' }))) return;
 
     state.boxes = state.boxes.filter((b) => b.id !== boxId);
     state.items = state.items.filter((i) => i.boxId !== boxId);
@@ -1141,7 +1173,7 @@
   async function deleteItemById(itemId) {
     const item = state.items.find((i) => i.id === itemId);
     if (!item) return;
-    if (!confirm(`确定删除「${item.name}」吗？`)) return;
+    if (!(await confirmDialog(`确定删除「${item.name}」吗？`, { confirmText: '删除' }))) return;
 
     const wasBoxId = item.boxId;
     state.items = state.items.filter((i) => i.id !== itemId);
@@ -1160,6 +1192,78 @@
       })
     );
     showToast('已删除');
+  }
+
+  // ==================== Quick Add Item (Continuous Entry) ====================
+
+  function openQuickAddSheet() {
+    if (state.boxes.length === 0) {
+      showToast('请先新建收纳位');
+      openBoxForm(null);
+      return;
+    }
+
+    const roomCounts = new Map();
+    for (const b of state.boxes) {
+      roomCounts.set(b.roomId, (roomCounts.get(b.roomId) || 0) + 1);
+    }
+
+    const hasBoxes = (rid) => rid && (roomCounts.get(rid) || 0) > 0;
+    let initialRoomId = null;
+    if (ui.activeRoom !== 'all' && hasBoxes(ui.activeRoom)) {
+      initialRoomId = ui.activeRoom;
+    } else if (hasBoxes(ui.quickRoomId)) {
+      initialRoomId = ui.quickRoomId;
+    } else {
+      const firstNonEmpty = state.rooms.find((r) => hasBoxes(r.id));
+      initialRoomId = firstNonEmpty ? firstNonEmpty.id : state.rooms[0].id;
+    }
+    ui.quickRoomId = initialRoomId;
+
+    $('quickRoomSelect').innerHTML = state.rooms
+      .map((r) => {
+        const cnt = roomCounts.get(r.id) || 0;
+        return `<option value="${escapeHtml(r.id)}" ${r.id === initialRoomId ? 'selected' : ''}>${escapeHtml(r.emoji)} ${escapeHtml(r.name)}（${cnt}）</option>`;
+      })
+      .join('');
+
+    populateQuickBoxOptions(initialRoomId, ui.quickBoxId);
+
+    ui.quickQty = 1;
+    $('quickQtyVal').textContent = '1';
+    $('quickItemNameInput').value = '';
+    $('quickItemNoteInput').value = '';
+
+    openSheet('quickAddSheet');
+    $('quickItemNameInput').focus();
+  }
+
+  function populateQuickBoxOptions(roomId, preferredBoxId = null) {
+    const roomBoxes = state.boxes
+      .filter((b) => b.roomId === roomId)
+      .sort(compareBoxCodes);
+    const select = $('quickBoxSelect');
+    const emptyEl = $('quickBoxEmpty');
+    const submitBtn = $('quickAddSubmitBtn');
+
+    if (roomBoxes.length === 0) {
+      select.innerHTML = `<option value="">暂无收纳位</option>`;
+      select.disabled = true;
+      emptyEl.classList.remove('hidden');
+      submitBtn.disabled = true;
+      ui.quickBoxId = null;
+      return;
+    }
+
+    select.disabled = false;
+    emptyEl.classList.add('hidden');
+    submitBtn.disabled = false;
+
+    const chosenId = roomBoxes.some((b) => b.id === preferredBoxId) ? preferredBoxId : roomBoxes[0].id;
+    ui.quickBoxId = chosenId;
+    select.innerHTML = roomBoxes
+      .map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === chosenId ? 'selected' : ''}>${escapeHtml(formatBoxSelectLabel(b))}</option>`)
+      .join('');
   }
 
   // ==================== Backup (JSON Only, Overwrite) ====================
@@ -1200,7 +1304,7 @@
       showToast('缺少 boxes 或 items');
       return;
     }
-    if (!confirm(`导入将覆盖「${cloud.name}」当前全部数据（${parsed.boxes.length} 处 · ${parsed.items.length} 件），确定继续？`)) {
+    if (!(await confirmDialog(`导入将覆盖「${cloud.name}」当前全部数据（${parsed.boxes.length} 处 · ${parsed.items.length} 件），确定继续？`, { confirmText: '覆盖导入' }))) {
       return;
     }
 
@@ -1344,6 +1448,72 @@
       }
     });
 
+    // Custom Confirm Modal
+    $('confirmBackdrop').addEventListener('click', () => closeConfirmDialog(false));
+    $('confirmCancelBtn').addEventListener('click', () => closeConfirmDialog(false));
+    $('confirmOkBtn').addEventListener('click', () => closeConfirmDialog(true));
+
+    // Quick Add Item FAB & Sheet
+    $('openQuickAddBtn').addEventListener('click', openQuickAddSheet);
+    $('quickRoomSelect').addEventListener('change', (e) => {
+      ui.quickRoomId = e.target.value;
+      populateQuickBoxOptions(ui.quickRoomId, null);
+    });
+    $('quickBoxSelect').addEventListener('change', (e) => {
+      ui.quickBoxId = e.target.value;
+    });
+    $('quickQtyMinus').addEventListener('click', () => {
+      ui.quickQty = Math.max(1, ui.quickQty - 1);
+      $('quickQtyVal').textContent = String(ui.quickQty);
+    });
+    $('quickQtyPlus').addEventListener('click', () => {
+      ui.quickQty = Math.min(9999, ui.quickQty + 1);
+      $('quickQtyVal').textContent = String(ui.quickQty);
+    });
+    $('quickAddForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const targetBoxId = $('quickBoxSelect').value;
+      const rawName = $('quickItemNameInput').value.trim();
+      if (!targetBoxId || !rawName) return;
+
+      const parsed = parseBulkItems(rawName, ui.quickQty);
+      if (!parsed.length) return;
+      const note = $('quickItemNoteInput').value.trim();
+      const now = Date.now();
+      const newItems = parsed.map((p) => ({
+        id: uid('item'),
+        boxId: targetBoxId,
+        name: p.name,
+        qty: p.qty,
+        note,
+        unpacked: false,
+        createdAt: now
+      }));
+
+      state.items.unshift(...newItems);
+      const box = state.boxes.find((b) => b.id === targetBoxId);
+      if (box) box.updatedAt = now;
+      ui.quickRoomId = $('quickRoomSelect').value;
+      ui.quickBoxId = targetBoxId;
+
+      // Keep sheet open + keep Region & Box selected; clear item fields for continuous entry
+      $('quickItemNameInput').value = '';
+      $('quickItemNoteInput').value = '';
+      ui.quickQty = 1;
+      $('quickQtyVal').textContent = '1';
+      renderAll();
+      $('quickItemNameInput').focus();
+
+      await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/batch`, {
+          method: 'POST',
+          headers: { 'Idempotency-Key': uid('qbatch') },
+          body: JSON.stringify({ items: newItems })
+        })
+      );
+      showToast(`已添加到 ${box ? formatBoxSelectLabel(box) : '收纳位'}`);
+    });
+
     // Header Actions
     $('openSpaceSheetBtn').addEventListener('click', openSpaceSheet);
     $('openRoomsBtn').addEventListener('click', openRoomsSheet);
@@ -1446,7 +1616,7 @@
       const leaveBtn = e.target.closest('[data-leave-space]');
       if (leaveBtn) {
         const targetCode = leaveBtn.dataset.leaveSpace;
-        if (!confirm(`确定退出共享空间 ${targetCode} 吗？`)) return;
+        if (!(await confirmDialog(`确定退出共享空间 ${targetCode} 吗？`, { confirmText: '退出' }))) return;
         const res = await runCloudWrite(() =>
           apiRequest(`spaces/${encodeURIComponent(targetCode)}/leave`, {
             method: 'POST',
@@ -1588,7 +1758,7 @@
 
     $('rotateCodeBtn').addEventListener('click', async () => {
       const code = $('editSpaceCode').value;
-      if (!confirm('重置后原同步码将失效，确定重置？')) return;
+      if (!(await confirmDialog('重置后原同步码将失效，确定重置？', { confirmText: '重置', danger: false }))) return;
       const res = await runCloudWrite(() =>
         apiRequest(`spaces/${encodeURIComponent(code)}/share`, {
           method: 'PATCH',
@@ -1694,7 +1864,7 @@
       const msg = affected > 0
         ? `该区域下有 ${affected} 处收纳位，删除后将归入「自由区域」，确定删除？`
         : '确定删除该区域吗？';
-      if (!confirm(msg)) return;
+      if (!(await confirmDialog(msg, { confirmText: '删除' }))) return;
 
       state.rooms = state.rooms.filter((r) => r.id !== roomId);
       for (const b of state.boxes) {
@@ -1728,14 +1898,6 @@
     });
 
     // ==================== Level 3: Box Events ====================
-
-    $('detailEditBoxBtn').addEventListener('click', () => {
-      if (ui.activeBoxId) openBoxForm(ui.activeBoxId);
-    });
-
-    $('detailDeleteBoxBtn').addEventListener('click', () => {
-      if (ui.activeBoxId) deleteBoxById(ui.activeBoxId);
-    });
 
     $('openNewItemBtn').addEventListener('click', () => {
       if (ui.activeBoxId) openItemCreate(ui.activeBoxId);
@@ -2044,7 +2206,7 @@
     });
 
     $('logoutBtn').addEventListener('click', async () => {
-      if (!confirm('确定退出登录吗？')) return;
+      if (!(await confirmDialog('确定退出登录吗？', { confirmText: '退出' }))) return;
       try {
         await apiRequest('auth/logout', { method: 'POST', body: '{}' });
       } catch {}
