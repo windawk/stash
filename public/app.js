@@ -76,6 +76,7 @@
     sortBy: 'code',
     searchQuery: '',
     activeSheet: null,
+    sheetStack: [],
     activeBoxId: null,
     activeItemId: null,
     editingSpaceCode: null,
@@ -99,6 +100,7 @@
   let writeChain = Promise.resolve();
   let toastTimer = null;
   let confirmResolver = null;
+  let historyGuardArmed = false;
 
   // ==================== Utilities ====================
 
@@ -148,6 +150,7 @@
     okBtn.classList.toggle('btn-primary', !danger);
     $('confirmBackdrop').classList.remove('hidden');
     $('confirmModal').classList.remove('hidden');
+    armHistoryGuard();
 
     return new Promise((resolve) => {
       confirmResolver = resolve;
@@ -176,6 +179,7 @@
     if (!photoUrl) return;
     $('photoLightboxImg').src = resolvePhotoSrc(photoUrl);
     $('photoLightbox').classList.remove('hidden');
+    armHistoryGuard();
   }
 
   function closeLightbox() {
@@ -910,7 +914,33 @@
     `;
   }
 
-  // ==================== Sheets Management ====================
+  // ==================== Sheets & Mobile Back Navigation ====================
+
+  function isConfirmOpen() {
+    return !$('confirmModal').classList.contains('hidden');
+  }
+
+  function isLightboxOpen() {
+    return !$('photoLightbox').classList.contains('hidden');
+  }
+
+  function hasNavDepth() {
+    return (
+      isConfirmOpen() ||
+      isLightboxOpen() ||
+      Boolean(ui.activeSheet) ||
+      Boolean(ui.searchQuery.trim()) ||
+      ui.activeRoom !== 'all'
+    );
+  }
+
+  function armHistoryGuard() {
+    if (historyGuardArmed) return;
+    try {
+      history.pushState({ stashGuard: true }, '', window.location.href);
+      historyGuardArmed = true;
+    } catch {}
+  }
 
   function openSheet(sheetId) {
     document.querySelectorAll('.sheet').forEach((s) => s.classList.add('hidden'));
@@ -918,13 +948,101 @@
     const el = $(sheetId);
     if (el) el.classList.remove('hidden');
     ui.activeSheet = sheetId;
+
+    const existingIdx = ui.sheetStack.indexOf(sheetId);
+    if (existingIdx >= 0) {
+      ui.sheetStack = ui.sheetStack.slice(0, existingIdx + 1);
+    } else {
+      ui.sheetStack.push(sheetId);
+    }
+    armHistoryGuard();
   }
 
   function closeSheet() {
     document.querySelectorAll('.sheet').forEach((s) => s.classList.add('hidden'));
     $('sheetBackdrop').classList.add('hidden');
     ui.activeSheet = null;
+    ui.sheetStack = [];
     resetAllPasswordVisibility();
+  }
+
+  function stepBackSheet() {
+    if (ui.sheetStack.length <= 1) {
+      closeSheet();
+      return;
+    }
+    ui.sheetStack.pop();
+    const prevId = ui.sheetStack[ui.sheetStack.length - 1];
+    if (prevId === 'boxDetailSheet' && ui.activeBoxId && state.boxes.some((b) => b.id === ui.activeBoxId)) {
+      renderBoxDetail(ui.activeBoxId);
+      openSheet('boxDetailSheet');
+      return;
+    }
+    if (prevId === 'itemDetailSheet' && ui.activeItemId && state.items.some((i) => i.id === ui.activeItemId)) {
+      renderItemDetail(ui.activeItemId);
+      openSheet('itemDetailSheet');
+      return;
+    }
+    if (prevId === 'spaceSheet') {
+      renderSpaceSheet();
+      openSheet('spaceSheet');
+      return;
+    }
+    if (prevId === 'roomsSheet') {
+      renderRoomsManageList();
+      openSheet('roomsSheet');
+      return;
+    }
+    if (prevId === 'containerTypesSheet') {
+      renderContainerTypesManageList();
+      openSheet('containerTypesSheet');
+      return;
+    }
+    if (prevId === 'settingsSheet') {
+      renderAccountUi();
+      renderReadOnlyControls();
+      openSheet('settingsSheet');
+      return;
+    }
+    if (prevId && $(prevId)) {
+      openSheet(prevId);
+      return;
+    }
+    closeSheet();
+  }
+
+  function handleMobileBack() {
+    historyGuardArmed = false;
+
+    if (isConfirmOpen()) {
+      closeConfirmDialog(false);
+      if (hasNavDepth()) armHistoryGuard();
+      return;
+    }
+    if (isLightboxOpen()) {
+      closeLightbox();
+      if (hasNavDepth()) armHistoryGuard();
+      return;
+    }
+    if (ui.activeSheet) {
+      stepBackSheet();
+      if (hasNavDepth()) armHistoryGuard();
+      return;
+    }
+    if (ui.searchQuery.trim()) {
+      ui.searchQuery = '';
+      $('searchInput').value = '';
+      renderBrowseOrSearch();
+      if (hasNavDepth()) armHistoryGuard();
+      return;
+    }
+    if (ui.activeRoom !== 'all') {
+      ui.activeRoom = 'all';
+      renderRoomTabs();
+      renderBoxList();
+      return;
+    }
+    showToast('再按一次退出');
   }
 
   // ==================== LEVEL 1: SPACE SHEETS ====================
@@ -1875,9 +1993,15 @@
       openSheet('settingsSheet');
     });
 
+    // Mobile Hardware / Gesture Back Handler
+    window.addEventListener('popstate', handleMobileBack);
+
     // Search
     $('searchInput').addEventListener('input', (e) => {
       ui.searchQuery = e.target.value;
+      if (ui.searchQuery.trim()) {
+        armHistoryGuard();
+      }
       renderBrowseOrSearch();
     });
     $('searchClearBtn').addEventListener('click', () => {
@@ -1892,6 +2016,9 @@
       const btn = e.target.closest('[data-room]');
       if (!btn) return;
       ui.activeRoom = btn.dataset.room;
+      if (ui.activeRoom !== 'all') {
+        armHistoryGuard();
+      }
       renderRoomTabs();
       renderBoxList();
     });
