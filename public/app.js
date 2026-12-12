@@ -38,6 +38,7 @@
   const TYPE_EMOJIS = ['📦', '🗳️', '🗄️', '🚪', '🪟', '🧺', '🎒', '🧳', '📍', '👜', '🧰', '🗂️', '🛍️', '🪣', '🗃️', '🧴'];
 
   const SHARE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
+  const MOVE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>`;
   const EDIT_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
   const DELETE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>`;
 
@@ -83,6 +84,7 @@
     formAutoCode: '01',
     itemFormQty: 1,
     itemFormReturnTo: null,
+    moveItemReturnTo: null,
     quickQty: 1,
     quickRoomId: null,
     quickBoxId: null,
@@ -879,6 +881,7 @@
                 cloud.readOnly
                   ? ''
                   : `<div class="card-action-group">
+                       <button type="button" class="row-icon-btn row-icon-btn-move" data-move-item="${escapeHtml(item.id)}" aria-label="移动">${MOVE_ICON_SVG}</button>
                        <button type="button" class="row-icon-btn" data-edit-item="${escapeHtml(item.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
                        <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-item="${escapeHtml(item.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
                      </div>`
@@ -1127,6 +1130,7 @@
               cloud.readOnly
                 ? ''
                 : `<div class="card-action-group">
+                     <button type="button" class="row-icon-btn row-icon-btn-move" data-move-item="${escapeHtml(item.id)}" aria-label="移动">${MOVE_ICON_SVG}</button>
                      <button type="button" class="row-icon-btn" data-edit-item="${escapeHtml(item.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
                      <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-item="${escapeHtml(item.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
                    </div>`
@@ -1337,6 +1341,81 @@
     select.innerHTML = roomBoxes
       .map((b) => `<option value="${escapeHtml(b.id)}" ${b.id === chosenId ? 'selected' : ''}>${escapeHtml(formatBoxSelectLabel(b))}</option>`)
       .join('');
+  }
+
+  function openItemMove(itemId, returnTo = null) {
+    if (cloud.readOnly) return;
+    const item = state.items.find((i) => i.id === itemId);
+    if (!item) return;
+    if (state.boxes.length <= 1) {
+      showToast('暂无其他收纳位可移动');
+      return;
+    }
+
+    const currentBox = state.boxes.find((b) => b.id === item.boxId);
+    const currentRoom = currentBox ? getRoomById(currentBox.roomId) : getRoomById(FREE_ROOM_ID);
+
+    ui.activeItemId = item.id;
+    ui.moveItemReturnTo = returnTo;
+    $('moveItemId').value = item.id;
+    $('moveItemName').textContent = `${item.name}${item.qty > 1 ? ` ×${item.qty}` : ''}`;
+    $('moveItemFrom').textContent = currentBox
+      ? `${currentRoom.emoji} ${currentRoom.name} · ${formatBoxSelectLabel(currentBox)}`
+      : '';
+
+    const roomCounts = new Map();
+    for (const b of state.boxes) {
+      roomCounts.set(b.roomId, (roomCounts.get(b.roomId) || 0) + 1);
+    }
+
+    // Prefer current room if it has another box, otherwise pick the first room containing another box
+    const sameRoomHasOther = currentBox && state.boxes.some((b) => b.roomId === currentBox.roomId && b.id !== currentBox.id);
+    let initialRoomId = currentRoom.id;
+    if (!sameRoomHasOther) {
+      const otherBox = state.boxes.find((b) => b.id !== item.boxId);
+      if (otherBox) initialRoomId = otherBox.roomId;
+    }
+
+    $('moveItemRoomSelect').innerHTML = state.rooms
+      .map((r) => {
+        const cnt = roomCounts.get(r.id) || 0;
+        return `<option value="${escapeHtml(r.id)}" ${r.id === initialRoomId ? 'selected' : ''}>${escapeHtml(r.emoji)} ${escapeHtml(r.name)}（${cnt}）</option>`;
+      })
+      .join('');
+
+    populateMoveItemBoxOptions(initialRoomId, item.boxId);
+    openSheet('itemMoveSheet');
+  }
+
+  function populateMoveItemBoxOptions(roomId, currentBoxId) {
+    const roomBoxes = state.boxes
+      .filter((b) => b.roomId === roomId)
+      .sort(compareBoxCodes);
+    const select = $('moveItemBoxSelect');
+    const emptyEl = $('moveItemBoxEmpty');
+    const confirmBtn = $('confirmMoveItemBtn');
+
+    if (roomBoxes.length === 0) {
+      select.innerHTML = `<option value="">暂无收纳位</option>`;
+      select.disabled = true;
+      emptyEl.classList.remove('hidden');
+      confirmBtn.disabled = true;
+      return;
+    }
+
+    select.disabled = false;
+    emptyEl.classList.add('hidden');
+
+    const defaultTarget = roomBoxes.find((b) => b.id !== currentBoxId) || roomBoxes[0];
+    select.innerHTML = roomBoxes
+      .map((b) => {
+        const isCurrent = b.id === currentBoxId;
+        const label = `${formatBoxSelectLabel(b)}${isCurrent ? '（当前）' : ''}`;
+        return `<option value="${escapeHtml(b.id)}" ${b.id === defaultTarget.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+      })
+      .join('');
+
+    confirmBtn.disabled = select.value === currentBoxId;
   }
 
   async function deleteItemById(itemId) {
@@ -1816,8 +1895,14 @@
       }
     });
 
-    // Search Results (View Item / Edit Item / Delete Item)
+    // Search Results (View Item / Quick Move / Edit Item / Delete Item)
     $('searchResultsSection').addEventListener('click', (e) => {
+      const moveBtn = e.target.closest('[data-move-item]');
+      if (moveBtn) {
+        e.stopPropagation();
+        openItemMove(moveBtn.dataset.moveItem, null);
+        return;
+      }
       const editBtn = e.target.closest('[data-edit-item]');
       if (editBtn) {
         e.stopPropagation();
@@ -2068,6 +2153,12 @@
     });
 
     $('detailItemsList').addEventListener('click', (e) => {
+      const moveBtn = e.target.closest('[data-move-item]');
+      if (moveBtn) {
+        e.stopPropagation();
+        openItemMove(moveBtn.dataset.moveItem, 'boxDetailSheet');
+        return;
+      }
       const editBtn = e.target.closest('[data-edit-item]');
       if (editBtn) {
         e.stopPropagation();
@@ -2221,10 +2312,58 @@
       }
     });
 
+    $('itemViewMoveBtn').addEventListener('click', () => {
+      if (ui.activeItemId) {
+        openItemMove(ui.activeItemId, 'itemDetailSheet');
+      }
+    });
+
     $('itemViewEditBtn').addEventListener('click', () => {
       if (ui.activeItemId) {
         openItemEdit(ui.activeItemId, 'itemDetailSheet');
       }
+    });
+
+    $('moveItemRoomSelect').addEventListener('change', (e) => {
+      const item = state.items.find((i) => i.id === $('moveItemId').value);
+      populateMoveItemBoxOptions(e.target.value, item ? item.boxId : null);
+    });
+
+    $('moveItemBoxSelect').addEventListener('change', (e) => {
+      const item = state.items.find((i) => i.id === $('moveItemId').value);
+      $('confirmMoveItemBtn').disabled = !e.target.value || (item && e.target.value === item.boxId);
+    });
+
+    $('itemMoveForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const itemId = $('moveItemId').value;
+      const targetBoxId = $('moveItemBoxSelect').value;
+      const item = state.items.find((i) => i.id === itemId);
+      if (!item || !targetBoxId || item.boxId === targetBoxId) return;
+
+      const oldBox = state.boxes.find((b) => b.id === item.boxId);
+      const targetBox = state.boxes.find((b) => b.id === targetBoxId);
+      const now = Date.now();
+      item.boxId = targetBoxId;
+      if (oldBox) oldBox.updatedAt = now;
+      if (targetBox) targetBox.updatedAt = now;
+
+      renderAll();
+      if (ui.moveItemReturnTo === 'itemDetailSheet') {
+        openItemDetail(item.id);
+      } else if (ui.moveItemReturnTo === 'boxDetailSheet' && ui.activeBoxId) {
+        openBoxDetail(ui.activeBoxId);
+      } else {
+        closeSheet();
+      }
+
+      await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(item.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify(item)
+        })
+      );
+      showToast(`已移至 ${targetBox ? formatBoxSelectLabel(targetBox) : '新收纳位'}`);
     });
 
     $('itemViewDeleteBtn').addEventListener('click', () => {

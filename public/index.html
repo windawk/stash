@@ -440,10 +440,47 @@
         <div class="item-view-note-text" id="itemViewNoteText"></div>
       </div>
 
-      <div class="sheet-footer-actions" id="itemViewActions">
+      <div class="sheet-footer-actions sheet-footer-actions-3" id="itemViewActions">
+        <button type="button" class="btn btn-secondary" id="itemViewMoveBtn">移动</button>
         <button type="button" class="btn btn-primary" id="itemViewEditBtn">编辑</button>
         <button type="button" class="btn btn-danger-ghost" id="itemViewDeleteBtn">删除</button>
       </div>
+    </div>
+  </section>
+
+  <!-- Quick Move Item Sheet -->
+  <section class="sheet hidden" id="itemMoveSheet" role="dialog" aria-modal="true" aria-labelledby="itemMoveTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="itemMoveTitle">移动物品</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="itemMoveForm" class="form-stack">
+        <input type="hidden" id="moveItemId" />
+        <div class="move-item-summary">
+          <div class="move-item-name" id="moveItemName"></div>
+          <div class="move-item-from" id="moveItemFrom"></div>
+        </div>
+
+        <div class="move-box-panel">
+          <div class="form-field">
+            <label class="field-label" for="moveItemRoomSelect">目标区域</label>
+            <select id="moveItemRoomSelect" class="field-select"></select>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="moveItemBoxSelect">目标收纳位</label>
+            <select id="moveItemBoxSelect" class="field-select"></select>
+            <div class="move-box-empty hidden" id="moveItemBoxEmpty">该区域暂无收纳位</div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="confirmMoveItemBtn">确认移动</button>
+      </form>
     </div>
   </section>
 
