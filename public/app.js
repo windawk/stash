@@ -1343,6 +1343,22 @@
       .join('');
   }
 
+  function loadLastMoveBoxId() {
+    if (!cloud.code) return '';
+    try {
+      return localStorage.getItem(`stash_last_move_box_${cloud.code}`) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function saveLastMoveBoxId(boxId) {
+    if (!cloud.code || !boxId) return;
+    try {
+      localStorage.setItem(`stash_last_move_box_${cloud.code}`, boxId);
+    } catch {}
+  }
+
   function openItemMove(itemId, returnTo = null) {
     if (cloud.readOnly) return;
     const item = state.items.find((i) => i.id === itemId);
@@ -1368,12 +1384,25 @@
       roomCounts.set(b.roomId, (roomCounts.get(b.roomId) || 0) + 1);
     }
 
-    // Prefer current room if it has another box, otherwise pick the first room containing another box
-    const sameRoomHasOther = currentBox && state.boxes.some((b) => b.roomId === currentBox.roomId && b.id !== currentBox.id);
-    let initialRoomId = currentRoom.id;
-    if (!sameRoomHasOther) {
-      const otherBox = state.boxes.find((b) => b.id !== item.boxId);
-      if (otherBox) initialRoomId = otherBox.roomId;
+    // 1. Prefer remembered last move target box (if it still exists and differs from current box)
+    const rememberedBoxId = loadLastMoveBoxId();
+    const rememberedBox = rememberedBoxId && rememberedBoxId !== item.boxId
+      ? state.boxes.find((b) => b.id === rememberedBoxId)
+      : null;
+
+    let initialRoomId;
+    let preferredBoxId = null;
+    if (rememberedBox) {
+      initialRoomId = rememberedBox.roomId;
+      preferredBoxId = rememberedBox.id;
+    } else {
+      // 2. Fallback: prefer current room if it has another box, else first room containing another box
+      const sameRoomHasOther = currentBox && state.boxes.some((b) => b.roomId === currentBox.roomId && b.id !== currentBox.id);
+      initialRoomId = currentRoom.id;
+      if (!sameRoomHasOther) {
+        const otherBox = state.boxes.find((b) => b.id !== item.boxId);
+        if (otherBox) initialRoomId = otherBox.roomId;
+      }
     }
 
     $('moveItemRoomSelect').innerHTML = state.rooms
@@ -1383,11 +1412,11 @@
       })
       .join('');
 
-    populateMoveItemBoxOptions(initialRoomId, item.boxId);
+    populateMoveItemBoxOptions(initialRoomId, item.boxId, preferredBoxId);
     openSheet('itemMoveSheet');
   }
 
-  function populateMoveItemBoxOptions(roomId, currentBoxId) {
+  function populateMoveItemBoxOptions(roomId, currentBoxId, preferredBoxId = null) {
     const roomBoxes = state.boxes
       .filter((b) => b.roomId === roomId)
       .sort(compareBoxCodes);
@@ -1406,7 +1435,10 @@
     select.disabled = false;
     emptyEl.classList.add('hidden');
 
-    const defaultTarget = roomBoxes.find((b) => b.id !== currentBoxId) || roomBoxes[0];
+    const defaultTarget =
+      (preferredBoxId && roomBoxes.find((b) => b.id === preferredBoxId)) ||
+      roomBoxes.find((b) => b.id !== currentBoxId) ||
+      roomBoxes[0];
     select.innerHTML = roomBoxes
       .map((b) => {
         const isCurrent = b.id === currentBoxId;
@@ -2345,6 +2377,7 @@
       const targetBox = state.boxes.find((b) => b.id === targetBoxId);
       const now = Date.now();
       item.boxId = targetBoxId;
+      saveLastMoveBoxId(targetBoxId);
       if (oldBox) oldBox.updatedAt = now;
       if (targetBox) targetBox.updatedAt = now;
 
