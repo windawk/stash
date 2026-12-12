@@ -2,6 +2,7 @@ package cc.ccwu.stash.web.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.CacheControl;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -23,7 +24,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
             location = location + "/";
         }
         registry.addResourceHandler("/**")
-                .addResourceLocations(location, "classpath:/static/");
+                .addResourceLocations(location, "classpath:/static/")
+                .setCacheControl(CacheControl.noCache().mustRevalidate());
     }
 
     private Path resolvePublicDir() {
