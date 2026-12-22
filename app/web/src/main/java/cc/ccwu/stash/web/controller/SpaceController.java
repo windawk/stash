@@ -8,12 +8,14 @@ import cc.ccwu.stash.common.service.facade.dto.BoxDTO;
 import cc.ccwu.stash.common.service.facade.dto.ItemDTO;
 import cc.ccwu.stash.common.service.facade.request.BatchItemsRequest;
 import cc.ccwu.stash.common.service.facade.request.CreateSpaceRequest;
+import cc.ccwu.stash.common.service.facade.request.MoveItemRequest;
 import cc.ccwu.stash.common.service.facade.request.RenameSpaceRequest;
 import cc.ccwu.stash.common.service.facade.request.ShareUpdateRequest;
 import cc.ccwu.stash.common.service.facade.request.StateSyncRequest;
 import cc.ccwu.stash.common.service.facade.request.UpdateContainerTypesRequest;
 import cc.ccwu.stash.common.service.facade.request.UpdateRoomsRequest;
 import cc.ccwu.stash.common.service.facade.result.LeaveSpaceResult;
+import cc.ccwu.stash.common.service.facade.result.MoveItemResult;
 import cc.ccwu.stash.common.service.facade.result.MutationResult;
 import cc.ccwu.stash.common.service.facade.result.RenameSpaceResult;
 import cc.ccwu.stash.common.service.facade.result.ShareUpdateResult;
@@ -166,6 +168,15 @@ public class SpaceController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @RequestBody(required = false) ItemDTO req) {
         return ok(spaceFacade.upsertItem(code, itemId, req, resolveUser(authorization)));
+    }
+
+    @PostMapping("/{code}/items/{itemId}/move")
+    public ResponseEntity<MoveItemResult> moveItem(
+            @PathVariable("code") String code,
+            @PathVariable("itemId") String itemId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) MoveItemRequest req) {
+        return ok(spaceFacade.moveItem(code, itemId, req, resolveUser(authorization)));
     }
 
     @DeleteMapping("/{code}/items/{itemId}")

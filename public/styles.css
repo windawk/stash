@@ -3134,3 +3134,43 @@ mark.hl {
   font-size: 12.5px;
   color: var(--ink-secondary);
 }
+
+.move-qty-total {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-tertiary);
+}
+
+.move-qty-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qty-input {
+  width: 48px;
+  border: none;
+  background: transparent;
+  text-align: center;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ink);
+  outline: none;
+  -moz-appearance: textfield;
+}
+
+.qty-input::-webkit-outer-spin-button,
+.qty-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.qty-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+#moveItemQtyAllBtn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}

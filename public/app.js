@@ -86,6 +86,8 @@
     itemFormQty: 1,
     itemFormReturnTo: null,
     moveItemReturnTo: null,
+    moveQty: 1,
+    moveMaxQty: 1,
     quickQty: 1,
     quickRoomId: null,
     quickBoxId: null,
@@ -1477,6 +1479,98 @@
     } catch {}
   }
 
+  function findMatchingItemInBox(boxId, name, note, excludeItemId = null) {
+    const keyName = String(name || '').trim();
+    const keyNote = String(note || '').trim();
+    return (
+      state.items.find(
+        (i) =>
+          i.id !== excludeItemId &&
+          i.boxId === boxId &&
+          String(i.name || '').trim() === keyName &&
+          String(i.note || '').trim() === keyNote
+      ) || null
+    );
+  }
+
+  function upsertLocalItemWithMerge(incoming, excludeItemId = null) {
+    const cleanName = String(incoming.name || '').trim();
+    const cleanNote = String(incoming.note || '').trim();
+    const cleanQty = Math.max(1, Math.min(9999, Number(incoming.qty) || 1));
+    const duplicate = findMatchingItemInBox(incoming.boxId, cleanName, cleanNote, excludeItemId || incoming.id);
+
+    if (duplicate) {
+      duplicate.qty = Math.min(9999, (Number(duplicate.qty) || 1) + cleanQty);
+      if (!duplicate.photoUrl && incoming.photoUrl) {
+        duplicate.photoUrl = incoming.photoUrl;
+      }
+      if (excludeItemId) {
+        state.items = state.items.filter((i) => i.id !== excludeItemId);
+      }
+      return { merged: true, item: duplicate };
+    }
+
+    const existing = excludeItemId ? state.items.find((i) => i.id === excludeItemId) : null;
+    if (existing) {
+      existing.boxId = incoming.boxId;
+      existing.name = cleanName;
+      existing.qty = cleanQty;
+      existing.note = cleanNote;
+      existing.photoUrl = incoming.photoUrl || '';
+      existing.unpacked = false;
+      return { merged: false, item: existing };
+    }
+
+    const created = {
+      id: incoming.id,
+      boxId: incoming.boxId,
+      name: cleanName,
+      qty: cleanQty,
+      note: cleanNote,
+      photoUrl: incoming.photoUrl || '',
+      unpacked: false,
+      createdAt: incoming.createdAt || Date.now()
+    };
+    state.items.unshift(created);
+    return { merged: false, item: created };
+  }
+
+  function syncServerItemIntoState(serverItem) {
+    if (!serverItem || !serverItem.id) return;
+    const normalized = {
+      id: serverItem.id,
+      boxId: serverItem.boxId,
+      name: serverItem.name,
+      qty: Math.max(1, Number(serverItem.qty) || 1),
+      note: serverItem.note || '',
+      photoUrl: serverItem.photoUrl || '',
+      unpacked: false,
+      createdAt: Number(serverItem.createdAt) || Date.now()
+    };
+    const idx = state.items.findIndex((i) => i.id === normalized.id);
+    if (idx >= 0) {
+      state.items[idx] = normalized;
+    } else {
+      state.items.unshift(normalized);
+    }
+  }
+
+  function renderMoveQtyControl() {
+    const maxQty = Math.max(1, ui.moveMaxQty || 1);
+    const qty = Math.max(1, Math.min(maxQty, Number(ui.moveQty) || maxQty));
+    ui.moveQty = qty;
+    const input = $('moveItemQtyInput');
+    if (input) {
+      input.max = String(maxQty);
+      input.value = String(qty);
+      input.disabled = maxQty <= 1;
+    }
+    $('moveItemQtyTotal').textContent = `共 ${maxQty}`;
+    $('moveItemQtyMinus').disabled = qty <= 1;
+    $('moveItemQtyPlus').disabled = qty >= maxQty;
+    $('moveItemQtyAllBtn').disabled = qty >= maxQty;
+  }
+
   function openItemMove(itemId, returnTo = null) {
     if (cloud.readOnly) return;
     const item = state.items.find((i) => i.id === itemId);
@@ -1491,11 +1585,14 @@
 
     ui.activeItemId = item.id;
     ui.moveItemReturnTo = returnTo;
+    ui.moveMaxQty = Math.max(1, Number(item.qty) || 1);
+    ui.moveQty = ui.moveMaxQty;
     $('moveItemId').value = item.id;
     $('moveItemName').textContent = `${item.name}${item.qty > 1 ? ` ×${item.qty}` : ''}`;
     $('moveItemFrom').textContent = currentBox
       ? `${currentRoom.emoji} ${currentRoom.name} · ${formatBoxSelectLabel(currentBox)}`
       : '';
+    renderMoveQtyControl();
 
     const roomCounts = new Map();
     for (const b of state.boxes) {
@@ -1948,7 +2045,11 @@
         createdAt: now
       }));
 
-      state.items.unshift(...newItems);
+      let anyMerged = false;
+      for (const itemPayload of newItems) {
+        const resLocal = upsertLocalItemWithMerge(itemPayload);
+        if (resLocal.merged) anyMerged = true;
+      }
       const box = state.boxes.find((b) => b.id === targetBoxId);
       if (box) box.updatedAt = now;
       ui.quickRoomId = $('quickRoomSelect').value;
@@ -1964,14 +2065,25 @@
       renderAll();
       $('quickItemNameInput').focus();
 
-      await runCloudWrite(() =>
+      const res = await runCloudWrite(() =>
         apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/batch`, {
           method: 'POST',
           headers: { 'Idempotency-Key': uid('qbatch') },
           body: JSON.stringify({ items: newItems })
         })
       );
-      showToast(`已添加到 ${box ? formatBoxSelectLabel(box) : '收纳位'}`);
+      if (res && Array.isArray(res.items)) {
+        const returnedIds = new Set(res.items.map((it) => it.id));
+        for (const sent of newItems) {
+          if (!returnedIds.has(sent.id)) {
+            state.items = state.items.filter((i) => i.id !== sent.id);
+          }
+        }
+        res.items.forEach(syncServerItemIntoState);
+        renderAll();
+      }
+      const boxLabel = box ? formatBoxSelectLabel(box) : '收纳位';
+      showToast(anyMerged || (res && res.merged) ? `已添加并归并至 ${boxLabel}` : `已添加到 ${boxLabel}`);
     });
 
     // Header Actions
@@ -2439,7 +2551,9 @@
             unpacked: false,
             createdAt: now
           }));
-          state.items.unshift(...initialItems);
+          for (const initItem of initialItems) {
+            upsertLocalItemWithMerge(initItem);
+          }
         }
       }
 
@@ -2493,6 +2607,35 @@
       $('confirmMoveItemBtn').disabled = !e.target.value || (item && e.target.value === item.boxId);
     });
 
+    $('moveItemQtyMinus').addEventListener('click', () => {
+      ui.moveQty = Math.max(1, ui.moveQty - 1);
+      renderMoveQtyControl();
+    });
+
+    $('moveItemQtyPlus').addEventListener('click', () => {
+      ui.moveQty = Math.min(ui.moveMaxQty, ui.moveQty + 1);
+      renderMoveQtyControl();
+    });
+
+    $('moveItemQtyAllBtn').addEventListener('click', () => {
+      ui.moveQty = ui.moveMaxQty;
+      renderMoveQtyControl();
+    });
+
+    $('moveItemQtyInput').addEventListener('input', (e) => {
+      const raw = parseInt(e.target.value, 10);
+      if (!Number.isNaN(raw)) {
+        ui.moveQty = Math.max(1, Math.min(ui.moveMaxQty, raw));
+        $('moveItemQtyMinus').disabled = ui.moveQty <= 1;
+        $('moveItemQtyPlus').disabled = ui.moveQty >= ui.moveMaxQty;
+        $('moveItemQtyAllBtn').disabled = ui.moveQty >= ui.moveMaxQty;
+      }
+    });
+
+    $('moveItemQtyInput').addEventListener('blur', () => {
+      renderMoveQtyControl();
+    });
+
     $('itemMoveForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const itemId = $('moveItemId').value;
@@ -2500,30 +2643,128 @@
       const item = state.items.find((i) => i.id === itemId);
       if (!item || !targetBoxId || item.boxId === targetBoxId) return;
 
+      const currentQty = Math.max(1, Number(item.qty) || 1);
+      const inputVal = parseInt($('moveItemQtyInput').value, 10);
+      const moveQty = Number.isNaN(inputVal)
+        ? currentQty
+        : Math.max(1, Math.min(currentQty, inputVal));
+      const isFullMove = moveQty >= currentQty;
+      const newItemId = uid('item');
+
       const oldBox = state.boxes.find((b) => b.id === item.boxId);
       const targetBox = state.boxes.find((b) => b.id === targetBoxId);
       const now = Date.now();
-      item.boxId = targetBoxId;
+      const duplicate = findMatchingItemInBox(targetBoxId, item.name, item.note, item.id);
+
+      let localTargetId = item.id;
+      let localMerged = false;
+
+      if (isFullMove) {
+        if (duplicate) {
+          duplicate.qty = Math.min(9999, (Number(duplicate.qty) || 1) + moveQty);
+          if (!duplicate.photoUrl && item.photoUrl) {
+            duplicate.photoUrl = item.photoUrl;
+          }
+          state.items = state.items.filter((i) => i.id !== item.id);
+          localTargetId = duplicate.id;
+          localMerged = true;
+        } else {
+          item.boxId = targetBoxId;
+          localTargetId = item.id;
+        }
+      } else {
+        item.qty = currentQty - moveQty;
+        if (duplicate) {
+          duplicate.qty = Math.min(9999, (Number(duplicate.qty) || 1) + moveQty);
+          if (!duplicate.photoUrl && item.photoUrl) {
+            duplicate.photoUrl = item.photoUrl;
+          }
+          localTargetId = duplicate.id;
+          localMerged = true;
+        } else {
+          state.items.unshift({
+            id: newItemId,
+            boxId: targetBoxId,
+            name: item.name,
+            qty: moveQty,
+            note: item.note || '',
+            photoUrl: item.photoUrl || '',
+            unpacked: false,
+            createdAt: now
+          });
+          localTargetId = newItemId;
+        }
+      }
+
       saveLastMoveBoxId(targetBoxId);
       if (oldBox) oldBox.updatedAt = now;
       if (targetBox) targetBox.updatedAt = now;
 
       renderAll();
       if (ui.moveItemReturnTo === 'itemDetailSheet') {
-        openItemDetail(item.id);
+        openItemDetail(isFullMove ? localTargetId : item.id);
       } else if (ui.moveItemReturnTo === 'boxDetailSheet' && ui.activeBoxId) {
         openBoxDetail(ui.activeBoxId);
       } else {
         closeSheet();
       }
 
-      await runCloudWrite(() =>
-        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(item.id)}`, {
-          method: 'PUT',
-          body: JSON.stringify(item)
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(itemId)}/move`, {
+          method: 'POST',
+          body: JSON.stringify({
+            targetBoxId,
+            qty: moveQty,
+            newItemId
+          })
         })
       );
-      showToast(`已移至 ${targetBox ? formatBoxSelectLabel(targetBox) : '新收纳位'}`);
+
+      if (res) {
+        if (res.deletedItemId) {
+          state.items = state.items.filter((i) => i.id !== res.deletedItemId);
+        }
+        if (res.targetItem && res.targetItem.id !== newItemId) {
+          state.items = state.items.filter((i) => i.id !== newItemId);
+        }
+        if (res.sourceItem) {
+          syncServerItemIntoState(res.sourceItem);
+        }
+        if (res.targetItem) {
+          syncServerItemIntoState(res.targetItem);
+        }
+        renderAll();
+        if (ui.activeSheet === 'itemDetailSheet') {
+          const nextDetailId = res.split
+            ? (res.sourceItem ? res.sourceItem.id : ui.activeItemId)
+            : (res.targetItem ? res.targetItem.id : ui.activeItemId);
+          if (nextDetailId && state.items.some((i) => i.id === nextDetailId)) {
+            ui.activeItemId = nextDetailId;
+            renderItemDetail(nextDetailId);
+          }
+        } else if (ui.activeSheet === 'boxDetailSheet' && ui.activeBoxId) {
+          renderBoxDetail(ui.activeBoxId);
+        }
+
+        const boxLabel = targetBox ? formatBoxSelectLabel(targetBox) : '新收纳位';
+        const finalTargetQty = res.targetItem ? res.targetItem.qty : moveQty;
+        if (res.split) {
+          showToast(
+            res.merged
+              ? `已移动 ${res.movedQty} 件并归并至 ${boxLabel}（×${finalTargetQty}）`
+              : `已移动 ${res.movedQty} 件至 ${boxLabel}`
+          );
+        } else {
+          showToast(
+            res.merged
+              ? `已归并至 ${boxLabel}（×${finalTargetQty}）`
+              : `已移至 ${boxLabel}`
+          );
+        }
+      } else {
+        const boxLabel = targetBox ? formatBoxSelectLabel(targetBox) : '新收纳位';
+        showToast(localMerged ? `已归并至 ${boxLabel}` : `已移至 ${boxLabel}`);
+      }
     });
 
     $('itemViewDeleteBtn').addEventListener('click', () => {
@@ -2569,21 +2810,38 @@
           createdAt: now
         }));
 
-        state.items.unshift(...newItems);
+        let anyMerged = false;
+        for (const itemPayload of newItems) {
+          const resLocal = upsertLocalItemWithMerge(itemPayload);
+          if (resLocal.merged) anyMerged = true;
+        }
         const box = state.boxes.find((b) => b.id === ui.activeBoxId);
         if (box) box.updatedAt = now;
 
         renderAll();
         openBoxDetail(ui.activeBoxId);
 
-        await runCloudWrite(() =>
+        const res = await runCloudWrite(() =>
           apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/batch`, {
             method: 'POST',
             headers: { 'Idempotency-Key': uid('batch') },
             body: JSON.stringify({ items: newItems })
           })
         );
-        showToast(`已添加 ${newItems.length} 项`);
+        if (res && Array.isArray(res.items)) {
+          const returnedIds = new Set(res.items.map((it) => it.id));
+          for (const sent of newItems) {
+            if (!returnedIds.has(sent.id)) {
+              state.items = state.items.filter((i) => i.id !== sent.id);
+            }
+          }
+          res.items.forEach(syncServerItemIntoState);
+          renderAll();
+          if (ui.activeSheet === 'boxDetailSheet' && ui.activeBoxId) {
+            renderBoxDetail(ui.activeBoxId);
+          }
+        }
+        showToast(anyMerged || (res && res.merged) ? `已添加并归并` : `已添加 ${newItems.length} 项`);
         return;
       }
 
@@ -2597,32 +2855,54 @@
         return;
       }
 
-      item.name = rawName;
-      item.qty = ui.itemFormQty;
-      item.note = note;
-      item.photoUrl = ui.itemFormPhotoUrl || '';
-      item.unpacked = false;
-      item.boxId = targetBoxId;
+      const payload = {
+        ...item,
+        name: rawName,
+        qty: ui.itemFormQty,
+        note,
+        photoUrl: ui.itemFormPhotoUrl || '',
+        unpacked: false,
+        boxId: targetBoxId
+      };
+      const localRes = upsertLocalItemWithMerge(payload, item.id);
 
       const targetBox = state.boxes.find((b) => b.id === targetBoxId);
       if (targetBox) targetBox.updatedAt = Date.now();
 
       renderAll();
       if (ui.itemFormReturnTo === 'itemDetailSheet') {
-        openItemDetail(item.id);
+        openItemDetail(localRes.item.id);
       } else if (ui.itemFormReturnTo === 'boxDetailSheet' && ui.activeBoxId) {
         openBoxDetail(ui.activeBoxId);
       } else {
         closeSheet();
       }
 
-      await runCloudWrite(() =>
-        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(item.id)}`, {
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/items/${encodeURIComponent(itemId)}`, {
           method: 'PUT',
-          body: JSON.stringify(item)
+          body: JSON.stringify(payload)
         })
       );
-      showToast('已保存');
+      if (res) {
+        if (res.deletedItemId) {
+          state.items = state.items.filter((i) => i.id !== res.deletedItemId);
+        }
+        if (res.item) {
+          syncServerItemIntoState(res.item);
+        }
+        renderAll();
+        if (ui.activeSheet === 'itemDetailSheet' && res.item) {
+          ui.activeItemId = res.item.id;
+          renderItemDetail(res.item.id);
+        } else if (ui.activeSheet === 'boxDetailSheet' && ui.activeBoxId) {
+          renderBoxDetail(ui.activeBoxId);
+        }
+        const finalQty = res.item ? res.item.qty : localRes.item.qty;
+        showToast(res.merged ? `已保存并归并（×${finalQty}）` : '已保存');
+      } else {
+        showToast(localRes.merged ? `已保存并归并（×${localRes.item.qty}）` : '已保存');
+      }
     });
 
     // ==================== Photos & Lightbox ====================

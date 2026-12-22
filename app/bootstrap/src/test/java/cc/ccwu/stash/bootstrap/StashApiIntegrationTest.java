@@ -414,4 +414,158 @@ class StashApiIntegrationTest {
         );
         assertThat(auditCount).isGreaterThanOrEqualTo(4);
     }
+
+    @Test
+    void itemMovePartialAndAutoMergeFlow() throws Exception {
+        MvcResult regRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "mover_tester",
+                                "password", "pass1234"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode regJson = objectMapper.readTree(regRes.getResponse().getContentAsString());
+        String token = regJson.get("token").asText();
+        String spaceCode = regJson.get("activeBundle").get("space").get("code").asText();
+
+        // Create 2 boxes
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/boxes/mv_box_1")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "containerType", "box",
+                                "roomId", "room_free",
+                                "note", "源箱"
+                        ))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/boxes/mv_box_2")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "containerType", "box",
+                                "roomId", "room_free",
+                                "note", "目标箱"
+                        ))))
+                .andExpect(status().isOk());
+
+        // Seed 5号电池 (note="南孚", qty=10) in mv_box_1, and 5号电池 (note="备用", qty=2) in mv_box_2
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/batch")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(
+                                        Map.of("id", "mv_item_src", "boxId", "mv_box_1", "name", "5号电池", "qty", 10, "note", "南孚"),
+                                        Map.of("id", "mv_item_other_note", "boxId", "mv_box_2", "name", "5号电池", "qty", 2, "note", "备用")
+                                )
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.merged").value(false));
+
+        // 1. Partial move 3 items -> splits into a new item (does NOT merge with note="备用")
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/mv_item_src/move")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetBoxId", "mv_box_2",
+                                "qty", 3,
+                                "newItemId", "mv_item_split_1"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.split").value(true))
+                .andExpect(jsonPath("$.merged").value(false))
+                .andExpect(jsonPath("$.movedQty").value(3))
+                .andExpect(jsonPath("$.sourceItem.id").value("mv_item_src"))
+                .andExpect(jsonPath("$.sourceItem.qty").value(7))
+                .andExpect(jsonPath("$.targetItem.id").value("mv_item_split_1"))
+                .andExpect(jsonPath("$.targetItem.boxId").value("mv_box_2"))
+                .andExpect(jsonPath("$.targetItem.qty").value(3));
+
+        // 2. Partial move 2 more items -> merges into mv_item_split_1 (3 + 2 = 5), source remains 5
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/mv_item_src/move")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetBoxId", "mv_box_2",
+                                "qty", 2
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.split").value(true))
+                .andExpect(jsonPath("$.merged").value(true))
+                .andExpect(jsonPath("$.movedQty").value(2))
+                .andExpect(jsonPath("$.sourceItem.qty").value(5))
+                .andExpect(jsonPath("$.targetItem.id").value("mv_item_split_1"))
+                .andExpect(jsonPath("$.targetItem.qty").value(5));
+
+        // 3. Invalid qty (> remaining 5) -> 400
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/mv_item_src/move")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetBoxId", "mv_box_2",
+                                "qty", 99
+                        ))))
+                .andExpect(status().isBadRequest());
+
+        // 4. Default full move (qty omitted) -> moves all remaining 5, merges into mv_item_split_1 (5 + 5 = 10), soft-deletes mv_item_src
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/mv_item_src/move")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetBoxId", "mv_box_2"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.split").value(false))
+                .andExpect(jsonPath("$.merged").value(true))
+                .andExpect(jsonPath("$.movedQty").value(5))
+                .andExpect(jsonPath("$.sourceItem").doesNotExist())
+                .andExpect(jsonPath("$.deletedItemId").value("mv_item_src"))
+                .andExpect(jsonPath("$.targetItem.id").value("mv_item_split_1"))
+                .andExpect(jsonPath("$.targetItem.qty").value(10));
+
+        Integer softDeletedSource = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM stash_item WHERE item_id = 'mv_item_src' AND is_deleted = 1 AND delete_version = id",
+                Integer.class
+        );
+        assertThat(softDeletedSource).isEqualTo(1);
+
+        // 5. Adding identical item via batch -> auto-merges (10 + 3 = 13)
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/batch")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(
+                                        Map.of("id", "mv_item_dup_add", "boxId", "mv_box_2", "name", "5号电池", "qty", 3, "note", "南孚")
+                                )
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.merged").value(true))
+                .andExpect(jsonPath("$.items[0].id").value("mv_item_split_1"))
+                .andExpect(jsonPath("$.items[0].qty").value(13));
+
+        // 6. Editing mv_item_other_note so its note becomes "南孚" -> auto-merges into mv_item_split_1 (13 + 2 = 15)
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/items/mv_item_other_note")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "boxId", "mv_box_2",
+                                "name", "5号电池",
+                                "qty", 2,
+                                "note", "南孚"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.merged").value(true))
+                .andExpect(jsonPath("$.item.id").value("mv_item_split_1"))
+                .andExpect(jsonPath("$.item.qty").value(15))
+                .andExpect(jsonPath("$.deletedItemId").value("mv_item_other_note"));
+
+        // Verify final space state has only 1 active item with qty 15 in mv_box_2
+        mockMvc.perform(get("/api/spaces/" + spaceCode)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].id").value("mv_item_split_1"))
+                .andExpect(jsonPath("$.items[0].qty").value(15));
+    }
 }

@@ -11,6 +11,9 @@ import java.util.List;
 public interface ItemDAO {
     List<ItemDO> selectBySpaceId(@Param("spaceId") String spaceId);
 
+    List<ItemDO> selectBySpaceAndBoxId(@Param("spaceId") String spaceId,
+                                       @Param("boxId") String boxId);
+
     ItemDO selectByItemId(@Param("itemId") String itemId);
 
     int insert(ItemDO item);

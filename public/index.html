@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <!-- Auth Gate -->
@@ -467,6 +467,21 @@
           <div class="move-item-from" id="moveItemFrom"></div>
         </div>
 
+        <div class="form-field" id="moveItemQtyField">
+          <div class="field-label-row">
+            <label class="field-label" for="moveItemQtyInput">移动数量</label>
+            <span class="move-qty-total" id="moveItemQtyTotal">共 1</span>
+          </div>
+          <div class="move-qty-row">
+            <div class="qty-control">
+              <button type="button" class="qty-btn" id="moveItemQtyMinus" aria-label="减少">−</button>
+              <input type="number" id="moveItemQtyInput" class="qty-input" min="1" max="9999" inputmode="numeric" value="1" />
+              <button type="button" class="qty-btn" id="moveItemQtyPlus" aria-label="增加">＋</button>
+            </div>
+            <button type="button" class="mini-pill-btn" id="moveItemQtyAllBtn">全部</button>
+          </div>
+        </div>
+
         <div class="move-box-panel">
           <div class="form-field">
             <label class="field-label" for="moveItemRoomSelect">目标区域</label>
@@ -843,6 +858,6 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

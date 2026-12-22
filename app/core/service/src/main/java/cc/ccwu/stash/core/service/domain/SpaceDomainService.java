@@ -19,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -232,8 +234,10 @@ public class SpaceDomainService {
     }
 
     @Transactional
-    public void batchUpsertItems(String spaceId, List<ItemModel> items, long now) {
+    public BatchUpsertOutcome batchUpsertItems(String spaceId, List<ItemModel> items, long now) {
         Set<String> touchedBoxes = new HashSet<>();
+        Map<String, ItemModel> affectedItems = new LinkedHashMap<>();
+        boolean anyMerged = false;
         if (items != null) {
             for (ItemModel item : items) {
                 if (item == null || TextNormalizer.isBlank(item.getId())
@@ -241,24 +245,128 @@ public class SpaceDomainService {
                         || TextNormalizer.isBlank(item.getName())) {
                     continue;
                 }
-                upsertItemChecked(spaceId, item, now);
+                ItemUpsertOutcome outcome = upsertItemChecked(spaceId, item, now);
+                affectedItems.put(outcome.item().getId(), outcome.item());
+                anyMerged |= outcome.merged();
                 touchedBoxes.add(item.getBoxId());
+                if (outcome.previousBoxId() != null) {
+                    touchedBoxes.add(outcome.previousBoxId());
+                }
             }
         }
         for (String boxId : touchedBoxes) {
             spaceRepository.touchBox(spaceId, boxId, now);
         }
         spaceRepository.touchSpace(spaceId, true, now);
+        return new BatchUpsertOutcome(List.copyOf(affectedItems.values()), anyMerged);
     }
 
     @Transactional
-    public void upsertItem(String spaceId, ItemModel item, long now) {
+    public ItemUpsertOutcome upsertItem(String spaceId, ItemModel item, long now) {
         if (item == null || TextNormalizer.isBlank(item.getBoxId()) || TextNormalizer.isBlank(item.getName())) {
             throw new BizException(ErrorCodeEnum.PARAM_INVALID, "物品缺少 boxId 或 name");
         }
-        upsertItemChecked(spaceId, item, now);
+        ItemUpsertOutcome outcome = upsertItemChecked(spaceId, item, now);
         spaceRepository.touchBox(spaceId, item.getBoxId(), now);
+        if (outcome.previousBoxId() != null && !outcome.previousBoxId().equals(item.getBoxId())) {
+            spaceRepository.touchBox(spaceId, outcome.previousBoxId(), now);
+        }
         spaceRepository.touchSpace(spaceId, true, now);
+        return outcome;
+    }
+
+    @Transactional
+    public ItemMoveOutcome moveItem(String spaceId,
+                                    String itemId,
+                                    String targetBoxId,
+                                    Integer requestedQty,
+                                    String newItemId,
+                                    long now) {
+        if (TextNormalizer.isBlank(itemId) || TextNormalizer.isBlank(targetBoxId)) {
+            throw new BizException(ErrorCodeEnum.PARAM_INVALID, "缺少物品或目标收纳位");
+        }
+        ItemModel source = spaceRepository.findItemById(itemId);
+        if (source == null || !spaceId.equals(source.getSpaceId())) {
+            throw new BizException(ErrorCodeEnum.NOT_FOUND, "物品不存在");
+        }
+        BoxModel targetBox = spaceRepository.findBoxById(targetBoxId);
+        if (targetBox == null || !spaceId.equals(targetBox.getSpaceId())) {
+            throw new BizException(ErrorCodeEnum.FORBIDDEN, "目标容器不存在或不属于当前空间");
+        }
+        String oldBoxId = source.getBoxId();
+        if (targetBoxId.equals(oldBoxId)) {
+            throw new BizException(ErrorCodeEnum.PARAM_INVALID, "目标收纳位与当前相同");
+        }
+
+        int currentQty = Math.max(1, source.getQty());
+        int moveQty = (requestedQty == null) ? currentQty : requestedQty;
+        if (moveQty < 1 || moveQty > currentQty) {
+            throw new BizException(ErrorCodeEnum.PARAM_INVALID, "移动数量需在 1 到 " + currentQty + " 之间");
+        }
+
+        boolean isFullMove = (moveQty == currentQty);
+        ItemModel duplicate = findMatchingItemInBox(spaceId, targetBoxId, source.getName(), source.getNote(), source.getId());
+
+        ItemModel sourceResult = null;
+        ItemModel targetResult;
+        String deletedItemId = null;
+        boolean merged;
+        boolean split = !isFullMove;
+
+        if (isFullMove) {
+            if (duplicate != null) {
+                duplicate.setQty(Math.min(9999, duplicate.getQty() + moveQty));
+                if (TextNormalizer.isBlank(duplicate.getPhotoUrl()) && !TextNormalizer.isBlank(source.getPhotoUrl())) {
+                    duplicate.setPhotoUrl(source.getPhotoUrl());
+                }
+                spaceRepository.updateItem(duplicate);
+                spaceRepository.deleteItemBySpaceAndId(spaceId, source.getId());
+                targetResult = duplicate;
+                deletedItemId = source.getId();
+                merged = true;
+            } else {
+                source.setBoxId(targetBoxId);
+                spaceRepository.updateItem(source);
+                targetResult = source;
+                merged = false;
+            }
+        } else {
+            source.setQty(currentQty - moveQty);
+            spaceRepository.updateItem(source);
+            sourceResult = source;
+
+            if (duplicate != null) {
+                duplicate.setQty(Math.min(9999, duplicate.getQty() + moveQty));
+                if (TextNormalizer.isBlank(duplicate.getPhotoUrl()) && !TextNormalizer.isBlank(source.getPhotoUrl())) {
+                    duplicate.setPhotoUrl(source.getPhotoUrl());
+                }
+                spaceRepository.updateItem(duplicate);
+                targetResult = duplicate;
+                merged = true;
+            } else {
+                String assignedId = (!TextNormalizer.isBlank(newItemId) && spaceRepository.findItemById(newItemId.trim()) == null)
+                        ? TextNormalizer.truncate(newItemId.trim(), 64)
+                        : "item_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+                ItemModel created = new ItemModel();
+                created.setId(assignedId);
+                created.setSpaceId(spaceId);
+                created.setBoxId(targetBoxId);
+                created.setName(TextNormalizer.trimOrEmpty(source.getName()));
+                created.setQty(moveQty);
+                created.setNote(TextNormalizer.trimOrEmpty(source.getNote()));
+                created.setPhotoUrl(sanitizePhotoUrl(source.getPhotoUrl()));
+                created.setUnpacked(false);
+                created.setCreatedAt(now);
+                spaceRepository.insertItem(created);
+                targetResult = created;
+                merged = false;
+            }
+        }
+
+        spaceRepository.touchBox(spaceId, oldBoxId, now);
+        spaceRepository.touchBox(spaceId, targetBoxId, now);
+        spaceRepository.touchSpace(spaceId, true, now);
+        return new ItemMoveOutcome(merged, split, moveQty, sourceResult, targetResult, deletedItemId, oldBoxId);
     }
 
     @Transactional
@@ -301,20 +409,60 @@ public class SpaceDomainService {
         }
     }
 
-    private void upsertItemChecked(String spaceId, ItemModel item, long now) {
+    private ItemUpsertOutcome upsertItemChecked(String spaceId, ItemModel item, long now) {
         BoxModel targetBox = spaceRepository.findBoxById(item.getBoxId());
         if (targetBox == null || !spaceId.equals(targetBox.getSpaceId())) {
             throw new BizException(ErrorCodeEnum.FORBIDDEN, "目标容器不存在或不属于当前空间");
         }
         ItemModel normalized = normalizeItem(spaceId, item, now);
         ItemModel existing = spaceRepository.findItemById(normalized.getId());
-        if (existing == null) {
-            spaceRepository.insertItem(normalized);
-        } else if (spaceId.equals(existing.getSpaceId())) {
-            spaceRepository.updateItem(normalized);
-        } else {
+        if (existing != null && !spaceId.equals(existing.getSpaceId())) {
             throw new BizException(ErrorCodeEnum.FORBIDDEN, "物品不属于当前空间");
         }
+        String previousBoxId = existing != null ? existing.getBoxId() : null;
+
+        ItemModel duplicate = findMatchingItemInBox(
+                spaceId, normalized.getBoxId(), normalized.getName(), normalized.getNote(), normalized.getId()
+        );
+        if (duplicate != null) {
+            duplicate.setQty(Math.min(9999, duplicate.getQty() + normalized.getQty()));
+            if (TextNormalizer.isBlank(duplicate.getPhotoUrl()) && !TextNormalizer.isBlank(normalized.getPhotoUrl())) {
+                duplicate.setPhotoUrl(normalized.getPhotoUrl());
+            }
+            spaceRepository.updateItem(duplicate);
+            String deletedItemId = null;
+            if (existing != null) {
+                spaceRepository.deleteItemBySpaceAndId(spaceId, existing.getId());
+                deletedItemId = existing.getId();
+            }
+            return new ItemUpsertOutcome(duplicate, true, deletedItemId, previousBoxId);
+        }
+
+        if (existing == null) {
+            spaceRepository.insertItem(normalized);
+        } else {
+            spaceRepository.updateItem(normalized);
+        }
+        return new ItemUpsertOutcome(normalized, false, null, previousBoxId);
+    }
+
+    private ItemModel findMatchingItemInBox(String spaceId, String boxId, String name, String note, String excludeItemId) {
+        String keyName = TextNormalizer.trimOrEmpty(name);
+        String keyNote = TextNormalizer.trimOrEmpty(note);
+        List<ItemModel> boxItems = spaceRepository.findItemsBySpaceAndBoxId(spaceId, boxId);
+        for (ItemModel candidate : boxItems) {
+            if (candidate == null) {
+                continue;
+            }
+            if (excludeItemId != null && excludeItemId.equals(candidate.getId())) {
+                continue;
+            }
+            if (keyName.equals(TextNormalizer.trimOrEmpty(candidate.getName()))
+                    && keyNote.equals(TextNormalizer.trimOrEmpty(candidate.getNote()))) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private BoxModel normalizeBox(String spaceId, BoxModel raw, long now) {
@@ -339,9 +487,9 @@ public class SpaceDomainService {
         item.setId(raw.getId());
         item.setSpaceId(spaceId);
         item.setBoxId(raw.getBoxId());
-        item.setName(TextNormalizer.truncate(raw.getName(), 120));
+        item.setName(TextNormalizer.truncate(TextNormalizer.trimOrEmpty(raw.getName()), 120));
         item.setQty(Math.max(1, Math.min(9999, raw.getQty() > 0 ? raw.getQty() : 1)));
-        item.setNote(TextNormalizer.truncate(raw.getNote() != null ? raw.getNote() : "", 200));
+        item.setNote(TextNormalizer.truncate(TextNormalizer.trimOrEmpty(raw.getNote()), 200));
         item.setPhotoUrl(sanitizePhotoUrl(raw.getPhotoUrl()));
         item.setUnpacked(raw.isUnpacked());
         item.setCreatedAt(raw.getCreatedAt() > 0 ? raw.getCreatedAt() : now);
@@ -364,5 +512,20 @@ public class SpaceDomainService {
     }
 
     public record SpaceAccessContext(SpaceModel space, SpaceMemberModel membership) {
+    }
+
+    public record ItemUpsertOutcome(ItemModel item, boolean merged, String deletedItemId, String previousBoxId) {
+    }
+
+    public record BatchUpsertOutcome(List<ItemModel> items, boolean merged) {
+    }
+
+    public record ItemMoveOutcome(boolean merged,
+                                  boolean split,
+                                  int movedQty,
+                                  ItemModel sourceItem,
+                                  ItemModel targetItem,
+                                  String deletedItemId,
+                                  String fromBoxId) {
     }
 }

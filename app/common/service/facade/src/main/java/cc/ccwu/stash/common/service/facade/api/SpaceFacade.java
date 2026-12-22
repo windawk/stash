@@ -6,9 +6,11 @@ import cc.ccwu.stash.common.service.facade.dto.ContainerTypeDTO;
 import cc.ccwu.stash.common.service.facade.dto.ItemDTO;
 import cc.ccwu.stash.common.service.facade.dto.RoomDTO;
 import cc.ccwu.stash.common.service.facade.request.CreateSpaceRequest;
+import cc.ccwu.stash.common.service.facade.request.MoveItemRequest;
 import cc.ccwu.stash.common.service.facade.request.ShareUpdateRequest;
 import cc.ccwu.stash.common.service.facade.request.StateSyncRequest;
 import cc.ccwu.stash.common.service.facade.result.LeaveSpaceResult;
+import cc.ccwu.stash.common.service.facade.result.MoveItemResult;
 import cc.ccwu.stash.common.service.facade.result.MutationResult;
 import cc.ccwu.stash.common.service.facade.result.RenameSpaceResult;
 import cc.ccwu.stash.common.service.facade.result.ShareUpdateResult;
@@ -45,6 +47,8 @@ public interface SpaceFacade {
     MutationResult batchUpsertItems(String code, List<ItemDTO> items, AuthUserDTO authUser);
 
     MutationResult upsertItem(String code, String itemId, ItemDTO request, AuthUserDTO authUser);
+
+    MoveItemResult moveItem(String code, String itemId, MoveItemRequest request, AuthUserDTO authUser);
 
     MutationResult deleteItem(String code, String itemId, AuthUserDTO authUser);
 }

@@ -10,9 +10,11 @@ import cc.ccwu.stash.common.service.facade.dto.ContainerTypeDTO;
 import cc.ccwu.stash.common.service.facade.dto.ItemDTO;
 import cc.ccwu.stash.common.service.facade.dto.RoomDTO;
 import cc.ccwu.stash.common.service.facade.request.CreateSpaceRequest;
+import cc.ccwu.stash.common.service.facade.request.MoveItemRequest;
 import cc.ccwu.stash.common.service.facade.request.ShareUpdateRequest;
 import cc.ccwu.stash.common.service.facade.request.StateSyncRequest;
 import cc.ccwu.stash.common.service.facade.result.LeaveSpaceResult;
+import cc.ccwu.stash.common.service.facade.result.MoveItemResult;
 import cc.ccwu.stash.common.service.facade.result.MutationResult;
 import cc.ccwu.stash.common.service.facade.result.RenameSpaceResult;
 import cc.ccwu.stash.common.service.facade.result.ShareUpdateResult;
@@ -301,10 +303,15 @@ public class SpaceFacadeImpl implements SpaceFacade {
             AuthUserDTO user = requireAuthUser(authUser);
             SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
-            spaceDomainService.batchUpsertItems(access.space().getId(), SpaceFacadeConverter.toItemModels(items), now);
+            SpaceDomainService.BatchUpsertOutcome outcome = spaceDomainService.batchUpsertItems(
+                    access.space().getId(), SpaceFacadeConverter.toItemModels(items), now
+            );
             auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "item.batchUpsert", access.space().getId(),
-                    "count=" + (items != null ? items.size() : 0));
-            return new MutationResult(now);
+                    "count=" + (items != null ? items.size() : 0) + ",merged=" + outcome.merged());
+            MutationResult result = new MutationResult(now);
+            result.setMerged(outcome.merged());
+            result.setItems(outcome.items().stream().map(SpaceFacadeConverter::toItemDTO).toList());
+            return result;
         });
     }
 
@@ -316,10 +323,57 @@ public class SpaceFacadeImpl implements SpaceFacade {
             SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
             long now = System.currentTimeMillis();
             ItemModel item = SpaceFacadeConverter.toItemModel(itemId, req);
-            spaceDomainService.upsertItem(access.space().getId(), item, now);
+            SpaceDomainService.ItemUpsertOutcome outcome = spaceDomainService.upsertItem(access.space().getId(), item, now);
             auditLogRecorder.record(user.id(), user.username(), access.space().getCode(), "item.upsert", itemId,
-                    "box=" + item.getBoxId() + ",name=" + item.getName() + ",qty=" + item.getQty());
-            return new MutationResult(now);
+                    "box=" + item.getBoxId() + ",name=" + item.getName() + ",qty=" + item.getQty() + ",merged=" + outcome.merged());
+            MutationResult result = new MutationResult(now);
+            result.setMerged(outcome.merged());
+            result.setItem(SpaceFacadeConverter.toItemDTO(outcome.item()));
+            result.setDeletedItemId(outcome.deletedItemId());
+            return result;
+        });
+    }
+
+    @Override
+    @Transactional
+    public MoveItemResult moveItem(String code, String itemId, MoveItemRequest req, AuthUserDTO authUser) {
+        return serviceTemplate.execute("item.move", () -> {
+            AuthUserDTO user = requireAuthUser(authUser);
+            SpaceDomainService.SpaceAccessContext access = requireOwnerAccess(code, user);
+            long now = System.currentTimeMillis();
+            SpaceDomainService.ItemMoveOutcome outcome = spaceDomainService.moveItem(
+                    access.space().getId(),
+                    itemId,
+                    req != null ? req.getTargetBoxId() : null,
+                    req != null ? req.getQty() : null,
+                    req != null ? req.getNewItemId() : null,
+                    now
+            );
+            auditLogRecorder.record(
+                    user.id(),
+                    user.username(),
+                    access.space().getCode(),
+                    "item.move",
+                    itemId,
+                    "from=" + outcome.fromBoxId()
+                            + ",to=" + outcome.targetItem().getBoxId()
+                            + ",qty=" + outcome.movedQty()
+                            + ",split=" + outcome.split()
+                            + ",merged=" + outcome.merged()
+            );
+            MoveItemResult result = new MoveItemResult();
+            result.setUpdatedAt(now);
+            result.setMerged(outcome.merged());
+            result.setSplit(outcome.split());
+            result.setMovedQty(outcome.movedQty());
+            if (outcome.sourceItem() != null) {
+                result.setSourceItem(SpaceFacadeConverter.toItemDTO(outcome.sourceItem()));
+            }
+            if (outcome.targetItem() != null) {
+                result.setTargetItem(SpaceFacadeConverter.toItemDTO(outcome.targetItem()));
+            }
+            result.setDeletedItemId(outcome.deletedItemId());
+            return result;
         });
     }
 

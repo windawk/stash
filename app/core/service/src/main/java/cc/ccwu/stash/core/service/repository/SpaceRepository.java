@@ -163,6 +163,11 @@ public class SpaceRepository {
         return rows.stream().map(converter::toModel).toList();
     }
 
+    public List<ItemModel> findItemsBySpaceAndBoxId(String spaceId, String boxId) {
+        List<ItemDO> rows = itemDAO.selectBySpaceAndBoxId(spaceId, boxId);
+        return rows.stream().map(converter::toModel).toList();
+    }
+
     public ItemModel findItemById(String itemId) {
         return converter.toModel(itemDAO.selectByItemId(itemId));
     }

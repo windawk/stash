@@ -9,6 +9,13 @@
         WHERE space_id = #{spaceId} AND is_deleted = 0
     </select>
 
+    <select id="selectBySpaceAndBoxId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
+        SELECT id, item_id, space_id, box_id, name, qty, note, photo_url, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_item
+        WHERE space_id = #{spaceId} AND box_id = #{boxId} AND is_deleted = 0
+        ORDER BY id ASC
+    </select>
+
     <select id="selectByItemId" resultType="cc.ccwu.stash.common.dal.dataobject.ItemDO">
         SELECT id, item_id, space_id, box_id, name, qty, note, photo_url, is_unpacked, is_deleted, delete_version, gmt_create, gmt_modified
         FROM stash_item
