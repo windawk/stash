@@ -14,6 +14,7 @@ import cc.ccwu.stash.core.model.SpaceModel;
 import cc.ccwu.stash.core.model.SpaceSummaryModel;
 import cc.ccwu.stash.core.model.enums.SpaceRoleEnum;
 import cc.ccwu.stash.core.service.repository.SpaceRepository;
+import cc.ccwu.stash.core.service.repository.TripRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,9 +37,11 @@ public class SpaceDomainService {
     private static final Pattern BOX_CODE_NUMBER = Pattern.compile("(\\d+)");
 
     private final SpaceRepository spaceRepository;
+    private final TripRepository tripRepository;
 
-    public SpaceDomainService(SpaceRepository spaceRepository) {
+    public SpaceDomainService(SpaceRepository spaceRepository, TripRepository tripRepository) {
         this.spaceRepository = spaceRepository;
+        this.tripRepository = tripRepository;
     }
 
     public List<SpaceSummaryModel> listUserSpaces(String userId) {
@@ -227,6 +230,7 @@ public class SpaceDomainService {
 
     @Transactional
     public void deleteSpace(String spaceId) {
+        tripRepository.deleteBySpaceId(spaceId, System.currentTimeMillis());
         spaceRepository.deleteItemsBySpaceId(spaceId);
         spaceRepository.deleteBoxesBySpaceId(spaceId);
         spaceRepository.deleteMembershipsBySpaceId(spaceId);

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ccwu.stash.common.dal.daointerface.TripDAO">
+
+    <select id="selectBySpaceId" resultType="cc.ccwu.stash.common.dal.dataobject.TripDO">
+        SELECT id, trip_id, space_id, template_id, name, emoji, phase, bag_box_ids_json, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_trip
+        WHERE space_id = #{spaceId} AND is_deleted = 0
+        ORDER BY gmt_modified DESC, id DESC
+    </select>
+
+    <select id="selectByTripId" resultType="cc.ccwu.stash.common.dal.dataobject.TripDO">
+        SELECT id, trip_id, space_id, template_id, name, emoji, phase, bag_box_ids_json, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_trip
+        WHERE trip_id = #{tripId} AND is_deleted = 0
+    </select>
+
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.TripDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_trip (trip_id, space_id, template_id, name, emoji, phase, bag_box_ids_json, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{tripId}, #{spaceId}, #{templateId}, #{name}, #{emoji}, #{phase}, #{bagBoxIdsJson}, 0, 0, #{gmtCreate}, #{gmtModified})
+    </insert>
+
+    <update id="updateByTripIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.TripDO">
+        UPDATE stash_trip
+        SET name = #{name},
+            emoji = #{emoji},
+            phase = #{phase},
+            bag_box_ids_json = #{bagBoxIdsJson},
+            gmt_modified = #{gmtModified}
+        WHERE trip_id = #{tripId} AND space_id = #{spaceId} AND is_deleted = 0
+    </update>
+
+    <update id="softDeleteBySpaceAndTripId">
+        UPDATE stash_trip
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND trip_id = #{tripId} AND is_deleted = 0
+    </update>
+
+    <update id="softDeleteBySpaceId">
+        UPDATE stash_trip
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
+    </update>
+
+</mapper>

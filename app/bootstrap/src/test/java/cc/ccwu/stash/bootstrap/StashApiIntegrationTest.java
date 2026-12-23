@@ -568,4 +568,181 @@ class StashApiIntegrationTest {
                 .andExpect(jsonPath("$.items[0].id").value("mv_item_split_1"))
                 .andExpect(jsonPath("$.items[0].qty").value(15));
     }
+
+    @Test
+    void tripModeFullLifecycleFlow() throws Exception {
+        MvcResult regRes = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "username", "trip_tester",
+                                "password", "pass1234"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode regJson = objectMapper.readTree(regRes.getResponse().getContentAsString());
+        String token = regJson.get("token").asText();
+        String spaceCode = regJson.get("activeBundle").get("space").get("code").asText();
+
+        // Setup home boxes + carry bags
+        for (Map<String, String> boxSpec : List.of(
+                Map.of("id", "home_drawer", "containerType", "drawer", "roomId", "room_study", "note", "书桌抽屉"),
+                Map.of("id", "home_wardrobe", "containerType", "wardrobe", "roomId", "room_bedroom", "note", "主卧衣柜"),
+                Map.of("id", "bag_backpack", "containerType", "backpack", "roomId", "room_free", "note", "黑色双肩包"),
+                Map.of("id", "bag_suitcase", "containerType", "suitcase", "roomId", "room_free", "note", "24寸登机箱")
+        )) {
+            mockMvc.perform(put("/api/spaces/" + spaceCode + "/boxes/" + boxSpec.get("id"))
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(boxSpec)))
+                    .andExpect(status().isOk());
+        }
+
+        // Seed home items: 充电宝 x1 in home_drawer, 换洗T恤 x5 in home_wardrobe
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/items/batch")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(
+                                        Map.of("id", "inv_powerbank", "boxId", "home_drawer", "name", "充电宝", "qty", 1, "note", "2万毫安"),
+                                        Map.of("id", "inv_tshirt", "boxId", "home_wardrobe", "name", "换洗T恤", "qty", 5, "note", "")
+                                )
+                        ))))
+                .andExpect(status().isOk());
+
+        // 1. Create trip template "回益阳"
+        mockMvc.perform(put("/api/spaces/" + spaceCode + "/trips/templates/tpl_yiyang")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", "回益阳",
+                                "emoji", "🚄",
+                                "bagBoxIds", List.of("bag_backpack", "bag_suitcase"),
+                                "items", List.of(
+                                        Map.of("id", "t1", "name", "充电宝", "qty", 1, "note", "2万毫安", "targetBoxId", "bag_backpack"),
+                                        Map.of("id", "t2", "name", "换洗T恤", "qty", 2, "note", "", "targetBoxId", "bag_suitcase"),
+                                        Map.of("id", "t3", "name", "一次性内裤", "qty", 3, "note", "", "targetBoxId", "bag_suitcase")
+                                )
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.template.name").value("回益阳"))
+                .andExpect(jsonPath("$.template.items.length()").value(3));
+
+        // 2. Start trip from template
+        MvcResult createTripRes = mockMvc.perform(post("/api/spaces/" + spaceCode + "/trips")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("templateId", "tpl_yiyang"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.trip.phase").value("packing"))
+                .andExpect(jsonPath("$.trip.items.length()").value(3))
+                .andReturn();
+        JsonNode tripJson = objectMapper.readTree(createTripRes.getResponse().getContentAsString()).get("trip");
+        String tripId = tripJson.get("id").asText();
+        String tiPowerbank = tripJson.get("items").get(0).get("id").asText();
+        String tiTshirt = tripJson.get("items").get(1).get("id").asText();
+        String tiUnderwear = tripJson.get("items").get(2).get("id").asText();
+
+        // 3. Add ad-hoc item & mark it skipped ("本次不带")
+        MvcResult addAdhocRes = mockMvc.perform(post("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "items", List.of(Map.of("name", "雨伞", "qty", 1, "note", "", "targetBoxId", "bag_backpack"))
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.items.length()").value(4))
+                .andReturn();
+        String tiUmbrella = objectMapper.readTree(addAdhocRes.getResponse().getContentAsString())
+                .get("trip").get("items").get(3).get("id").asText();
+
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiUmbrella)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("skipped", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.items[3].skipped").value(true));
+
+        // 4. Pack all 3 active items (real inventory movement + split + creation)
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiPowerbank + "/pack")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.items[0].originBoxId").value("home_drawer"))
+                .andExpect(jsonPath("$.trip.items[0].packedQty").value(1));
+
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiTshirt + "/pack")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.items[1].originBoxId").value("home_wardrobe"))
+                .andExpect(jsonPath("$.trip.items[1].packedQty").value(2));
+
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiUnderwear + "/pack")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.spaceItems[?(@.name == '一次性内裤')].boxId").value(org.hamcrest.Matchers.hasItem("bag_suitcase")));
+
+        // Verify home_wardrobe has 3 T-shirts remaining and bag_suitcase has 2 T-shirts
+        mockMvc.perform(get("/api/spaces/" + spaceCode).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[?(@.boxId == 'home_wardrobe' && @.name == '换洗T恤')].qty").value(org.hamcrest.Matchers.hasItem(3)))
+                .andExpect(jsonPath("$.items[?(@.boxId == 'bag_suitcase' && @.name == '换洗T恤')].qty").value(org.hamcrest.Matchers.hasItem(2)))
+                .andExpect(jsonPath("$.items[?(@.boxId == 'bag_backpack' && @.name == '充电宝')].qty").value(org.hamcrest.Matchers.hasItem(1)));
+
+        // 5. Switch to returning phase
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/trips/" + tripId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("phase", "returning"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.phase").value("returning"));
+
+        // Mark 充电宝 & 换洗T恤 as packed for return; mark 一次性内裤 as consumed (auto-deducted from suitcase!)
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiPowerbank)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("returnStatus", "packed"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.items[0].returnStatus").value("packed"));
+
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiTshirt)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("returnStatus", "packed"))))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/spaces/" + spaceCode + "/trips/" + tripId + "/items/" + tiUnderwear)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("returnStatus", "consumed"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.items[2].returnStatus").value("consumed"))
+                .andExpect(jsonPath("$.spaceItems[?(@.name == '一次性内裤')]").isEmpty());
+
+        // 6. Complete trip and restore 充电宝 & 换洗T恤 back to their origin boxes (auto-merging 换洗T恤 back to qty=5!)
+        mockMvc.perform(post("/api/spaces/" + spaceCode + "/trips/" + tripId + "/complete")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "restoreTripItemIds", List.of(tiPowerbank, tiTshirt)
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trip.phase").value("completed"))
+                .andExpect(jsonPath("$.restoredCount").value(2))
+                .andExpect(jsonPath("$.spaceItems[?(@.boxId == 'home_drawer' && @.name == '充电宝')].qty").value(org.hamcrest.Matchers.hasItem(1)))
+                .andExpect(jsonPath("$.spaceItems[?(@.boxId == 'home_wardrobe' && @.name == '换洗T恤')].qty").value(org.hamcrest.Matchers.hasItem(5)))
+                .andExpect(jsonPath("$.spaceItems[?(@.boxId == 'bag_suitcase' && @.name == '换洗T恤')]").isEmpty());
+
+        // Verify workspace now has no active trip and 1 recent trip
+        mockMvc.perform(get("/api/spaces/" + spaceCode + "/trips")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.templates.length()").value(1))
+                .andExpect(jsonPath("$.activeTrip").doesNotExist())
+                .andExpect(jsonPath("$.recentTrips.length()").value(1));
+    }
 }

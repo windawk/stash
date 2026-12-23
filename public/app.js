@@ -36,6 +36,7 @@
 
   const ROOM_EMOJIS = ['🛋️', '🛏️', '💻', '🍳', '🚿', '🌿', '🚪', '🧸', '🚗', '🏢', '📦', '🎒', '🏕️', '🧺'];
   const TYPE_EMOJIS = ['📦', '🗳️', '🗄️', '🚪', '🪟', '🧺', '🎒', '🧳', '📍', '👜', '🧰', '🗂️', '🛍️', '🪣', '🗃️', '🧴'];
+  const TRIP_EMOJIS = ['🧳', '🚄', '✈️', '🚗', '💼', '🏕️', '🏖️', '🏠', '🎒', '⛵'];
 
   const SHARE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
   const MOVE_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>`;
@@ -70,8 +71,16 @@
     version: 0
   };
 
+  const tripState = {
+    loaded: false,
+    templates: [],
+    activeTrip: null,
+    recentTrips: []
+  };
+
   const ui = {
     authMode: 'login',
+    appMode: 'storage',
     activeRoom: 'all',
     sortBy: 'code',
     searchQuery: '',
@@ -96,7 +105,16 @@
     quickPhotoUrl: '',
     selectedRoomEmoji: '📦',
     selectedCustomTypeEmoji: '🧰',
-    selectedManageTypeEmoji: '📦'
+    selectedManageTypeEmoji: '📦',
+    tripBagFilter: 'all',
+    tripTplEmoji: '🧳',
+    tripTplBagIds: [],
+    tripTplItems: [],
+    tripTplDraftQty: 1,
+    tripStartEmoji: '🧳',
+    tripStartBagIds: [],
+    tripEditBagIds: [],
+    tripAddQty: 1
   };
 
   let writeChain = Promise.resolve();
@@ -485,7 +503,13 @@
     if (ui.activeRoom !== 'all' && !state.rooms.some((r) => r.id === ui.activeRoom)) {
       ui.activeRoom = 'all';
     }
+    tripState.loaded = false;
+    tripState.templates = [];
+    tripState.activeTrip = null;
+    tripState.recentTrips = [];
+    ui.tripBagFilter = 'all';
     renderAll();
+    loadTripWorkspace();
   }
 
   // ==================== Auth Gate & Boot ====================
@@ -682,8 +706,10 @@
   function renderAll() {
     renderHeader();
     renderAccountUi();
+    renderModeView();
     renderRoomTabs();
     renderBrowseOrSearch();
+    renderTripSection();
     if (ui.activeSheet === 'boxDetailSheet' && ui.activeBoxId) {
       renderBoxDetail(ui.activeBoxId);
     }
@@ -698,6 +724,9 @@
     }
     if (ui.activeSheet === 'containerTypesSheet') {
       renderContainerTypesManageList();
+    }
+    if (ui.activeSheet === 'tripTemplatesSheet') {
+      renderTripTemplatesSheet();
     }
   }
 
@@ -719,7 +748,7 @@
     $('visitorLoginBtn').classList.toggle('hidden', isAuthed);
     $('openRoomsBtn').classList.toggle('hidden', isReadOnly || !isAuthed);
     $('openSettingsBtn').classList.toggle('hidden', !isAuthed);
-    $('openQuickAddBtn').classList.toggle('hidden', isReadOnly);
+    $('openQuickAddBtn').classList.toggle('hidden', isReadOnly || ui.appMode === 'trip');
     $('openNewItemBtn').classList.toggle('hidden', isReadOnly);
     $('itemViewActions').classList.toggle('hidden', isReadOnly);
     $('openContainerTypesBtn').classList.toggle('hidden', isReadOnly);
@@ -931,6 +960,7 @@
       isConfirmOpen() ||
       isLightboxOpen() ||
       Boolean(ui.activeSheet) ||
+      ui.appMode === 'trip' ||
       Boolean(ui.searchQuery.trim()) ||
       ui.activeRoom !== 'all'
     );
@@ -1028,6 +1058,11 @@
     }
     if (ui.activeSheet) {
       stepBackSheet();
+      if (hasNavDepth()) armHistoryGuard();
+      return;
+    }
+    if (ui.appMode === 'trip') {
+      setAppMode('storage');
       if (hasNavDepth()) armHistoryGuard();
       return;
     }
@@ -3109,9 +3144,1442 @@
       auth.spaces = [];
       state.boxes = [];
       state.items = [];
+      tripState.loaded = false;
+      tripState.templates = [];
+      tripState.activeTrip = null;
+      tripState.recentTrips = [];
+      ui.appMode = 'storage';
       showAuthGate();
       showToast('已退出');
     });
+
+    bindTripEvents();
+  }
+
+  // ==================== TRIP MODE ====================
+
+  function setAppMode(mode) {
+    const next = mode === 'trip' ? 'trip' : 'storage';
+    ui.appMode = next;
+    if (next === 'trip') {
+      armHistoryGuard();
+      if (!tripState.loaded && cloud.code) {
+        loadTripWorkspace();
+      }
+    }
+    renderModeView();
+    renderReadOnlyControls();
+    if (next === 'trip') {
+      renderTripSection();
+    } else {
+      renderBrowseOrSearch();
+    }
+  }
+
+  async function loadTripWorkspace() {
+    if (!cloud.code) return;
+    const reqCode = cloud.code;
+    try {
+      const res = await apiRequest(`spaces/${encodeURIComponent(reqCode)}/trips`, { method: 'GET' });
+      if (cloud.code !== reqCode) return;
+      tripState.loaded = true;
+      tripState.templates = Array.isArray(res.templates) ? res.templates : [];
+      tripState.activeTrip = res.activeTrip || null;
+      tripState.recentTrips = Array.isArray(res.recentTrips) ? res.recentTrips : [];
+      renderModeView();
+      renderTripSection();
+      if (ui.activeSheet === 'tripTemplatesSheet') {
+        renderTripTemplatesSheet();
+      }
+    } catch {
+      tripState.loaded = true;
+    }
+  }
+
+  function applyTripDetailResponse(res) {
+    if (!res) return;
+    if (Array.isArray(res.spaceItems)) {
+      state.items = res.spaceItems.map((i) => ({
+        id: String(i.id),
+        boxId: String(i.boxId),
+        name: String(i.name || ''),
+        qty: Math.max(1, Number(i.qty) || 1),
+        note: String(i.note || ''),
+        photoUrl: String(i.photoUrl || ''),
+        unpacked: false,
+        createdAt: Number(i.createdAt) || Date.now()
+      }));
+    }
+    if (res.trip) {
+      if (res.trip.phase === 'completed') {
+        tripState.activeTrip = null;
+        tripState.recentTrips = [res.trip, ...tripState.recentTrips.filter((t) => t.id !== res.trip.id)].slice(0, 10);
+      } else {
+        tripState.activeTrip = res.trip;
+      }
+    }
+    renderAll();
+  }
+
+  function getSortedBoxesForTripPicker() {
+    const priority = { backpack: 0, suitcase: 1 };
+    return [...state.boxes].sort((a, b) => {
+      const ta = LEGACY_TYPE_MAP[a.containerType] || a.containerType || 'box';
+      const tb = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
+      const pa = ta in priority ? priority[ta] : 2;
+      const pb = tb in priority ? priority[tb] : 2;
+      if (pa !== pb) return pa - pb;
+      return compareBoxCodes(a, b);
+    });
+  }
+
+  function computeTripItemPackingState(trip, ti) {
+    const bagSet = new Set(trip.bagBoxIds || []);
+    const keyName = String(ti.name || '').trim();
+    const keyNote = String(ti.note || '').trim();
+    const hasSpecificTarget = ti.targetBoxId && bagSet.has(ti.targetBoxId);
+
+    let inTargetQty = 0;
+    const packedBagIds = new Set();
+    const homeMatches = [];
+
+    for (const inv of state.items) {
+      if (String(inv.name || '').trim() !== keyName || String(inv.note || '').trim() !== keyNote) {
+        continue;
+      }
+      if (bagSet.has(inv.boxId)) {
+        if (!hasSpecificTarget || inv.boxId === ti.targetBoxId) {
+          inTargetQty += Math.max(1, Number(inv.qty) || 1);
+          packedBagIds.add(inv.boxId);
+        }
+      } else {
+        homeMatches.push(inv);
+      }
+    }
+
+    const planQty = Math.max(1, Number(ti.qty) || 1);
+    return {
+      inTargetQty,
+      planQty,
+      isPacked: inTargetQty >= planQty,
+      packedBagIds: Array.from(packedBagIds),
+      homeMatches
+    };
+  }
+
+  function computeActiveTripProgress(trip) {
+    if (!trip) return { done: 0, total: 0, allDone: false };
+    const activeItems = (trip.items || []).filter((ti) => !ti.skipped);
+    if (trip.phase === 'returning') {
+      const effective = activeItems.filter((ti) => ti.returnStatus !== 'consumed');
+      const done = effective.filter((ti) => ti.returnStatus === 'packed').length;
+      return { done, total: effective.length, allDone: effective.length > 0 && done >= effective.length };
+    }
+    const done = activeItems.filter((ti) => computeTripItemPackingState(trip, ti).isPacked).length;
+    return { done, total: activeItems.length, allDone: activeItems.length > 0 && done >= activeItems.length };
+  }
+
+  function renderModeView() {
+    const isTrip = ui.appMode === 'trip';
+    $('modeTabStorage').classList.toggle('active', !isTrip);
+    $('modeTabStorage').setAttribute('aria-selected', String(!isTrip));
+    $('modeTabTrip').classList.toggle('active', isTrip);
+    $('modeTabTrip').setAttribute('aria-selected', String(isTrip));
+
+    $('searchWrap').classList.toggle('hidden', isTrip);
+    $('tripSection').classList.toggle('hidden', !isTrip);
+    if (isTrip) {
+      $('browseSection').classList.add('hidden');
+      $('searchResultsSection').classList.add('hidden');
+    } else {
+      const q = ui.searchQuery.trim();
+      $('browseSection').classList.toggle('hidden', Boolean(q));
+      $('searchResultsSection').classList.toggle('hidden', !q);
+    }
+
+    const badge = $('modeTripBadge');
+    const banner = $('activeTripBanner');
+    const activeTrip = tripState.activeTrip;
+    if (activeTrip) {
+      const prog = computeActiveTripProgress(activeTrip);
+      badge.textContent = prog.total > 0 ? `${prog.done}/${prog.total}` : '进行中';
+      badge.classList.remove('hidden');
+      badge.classList.toggle('is-done', prog.allDone);
+
+      const phaseLabel = activeTrip.phase === 'returning' ? '返程清点' : '出发收拾';
+      const goLabel = activeTrip.phase === 'returning' ? '去清点 ›' : '去整理 ›';
+      banner.innerHTML = `
+        <span class="active-trip-banner-left">
+          <span>${escapeHtml(activeTrip.emoji || '🧳')}</span>
+          <span>${escapeHtml(activeTrip.name)}</span>
+          <span class="active-trip-banner-phase">${phaseLabel} ${prog.done}/${prog.total}</span>
+        </span>
+        <span class="active-trip-banner-go">${goLabel}</span>
+      `;
+      banner.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+      badge.classList.remove('is-done');
+      banner.classList.add('hidden');
+    }
+  }
+
+  function formatBoxShortLabel(boxId) {
+    const box = state.boxes.find((b) => b.id === boxId);
+    if (!box) return '未知收纳位';
+    return formatBoxSelectLabel(box);
+  }
+
+  function formatBoxWithRoom(boxId) {
+    const box = state.boxes.find((b) => b.id === boxId);
+    if (!box) return '未知位置';
+    const room = getRoomById(box.roomId);
+    return `${room.emoji} ${room.name} · ${formatBoxSelectLabel(box)}`;
+  }
+
+  function renderTripSection() {
+    const container = $('tripSection');
+    if (!container || ui.appMode !== 'trip') return;
+
+    const trip = tripState.activeTrip;
+    if (trip) {
+      renderActiveTripView(container, trip);
+    } else {
+      renderTripHomeView(container);
+    }
+  }
+
+  function renderActiveTripView(container, trip) {
+    const isReturning = trip.phase === 'returning';
+    const prog = computeActiveTripProgress(trip);
+    const pct = prog.total > 0 ? Math.round((prog.done / prog.total) * 100) : 0;
+    const bags = (trip.bagBoxIds || [])
+      .map((id) => state.boxes.find((b) => b.id === id))
+      .filter(Boolean);
+
+    if (ui.tripBagFilter !== 'all' && !bags.some((b) => b.id === ui.tripBagFilter)) {
+      ui.tripBagFilter = 'all';
+    }
+
+    const bagChipsHtml = bags
+      .map((b) => `<button type="button" class="trip-bag-chip" data-trip-open-bag="${escapeHtml(b.id)}">${escapeHtml(formatBoxSelectLabel(b))}</button>`)
+      .join('');
+
+    let filterHtml = '';
+    if (bags.length >= 2) {
+      filterHtml = `
+        <div class="trip-filter-tabs">
+          <button type="button" class="room-tab ${ui.tripBagFilter === 'all' ? 'active' : ''}" data-trip-bag-filter="all">全部</button>
+          ${bags
+            .map((b) => {
+              const type = getContainerTypeById(b.containerType);
+              return `<button type="button" class="room-tab ${ui.tripBagFilter === b.id ? 'active' : ''}" data-trip-bag-filter="${escapeHtml(b.id)}">${escapeHtml(type.emoji)} #${escapeHtml(b.code)} ${escapeHtml(type.label)}</button>`;
+            })
+            .join('')}
+        </div>
+      `;
+    }
+
+    const allItems = (trip.items || []).filter((ti) => {
+      if (ui.tripBagFilter === 'all') return true;
+      return !ti.targetBoxId || ti.targetBoxId === ui.tripBagFilter;
+    });
+
+    let checklistHtml = '';
+    if (!isReturning) {
+      // Outbound packing phase
+      const activeItems = allItems.filter((ti) => !ti.skipped);
+      const skippedItems = allItems.filter((ti) => ti.skipped);
+      const unpacked = [];
+      const packed = [];
+      for (const ti of activeItems) {
+        const st = computeTripItemPackingState(trip, ti);
+        if (st.isPacked) packed.push({ ti, st });
+        else unpacked.push({ ti, st });
+      }
+
+      if (unpacked.length > 0) {
+        checklistHtml += `
+          <div class="trip-group-title"><span>待收拾</span><span>${unpacked.length}</span></div>
+          <div class="trip-items-list">${unpacked.map(({ ti, st }) => renderPackingItemCard(trip, ti, st, false)).join('')}</div>
+        `;
+      }
+      if (packed.length > 0) {
+        checklistHtml += `
+          <div class="trip-group-title"><span>已装入</span><span>${packed.length}</span></div>
+          <div class="trip-items-list">${packed.map(({ ti, st }) => renderPackingItemCard(trip, ti, st, true)).join('')}</div>
+        `;
+      }
+      if (activeItems.length === 0) {
+        checklistHtml += `<div class="detail-empty">清单为空</div>`;
+      }
+      if (skippedItems.length > 0) {
+        checklistHtml += `
+          <div class="trip-group-title"><span>本次不带</span><span>${skippedItems.length}</span></div>
+          <div class="trip-items-list">${skippedItems.map((ti) => renderSkippedItemCard(ti)).join('')}</div>
+        `;
+      }
+    } else {
+      // Returning check phase
+      const carryItems = allItems.filter((ti) => !ti.skipped);
+      const pending = carryItems.filter((ti) => ti.returnStatus !== 'packed' && ti.returnStatus !== 'consumed');
+      const recovered = carryItems.filter((ti) => ti.returnStatus === 'packed');
+      const consumed = carryItems.filter((ti) => ti.returnStatus === 'consumed');
+
+      if (pending.length > 0) {
+        checklistHtml += `
+          <div class="trip-group-title"><span>待收回</span><span>${pending.length}</span></div>
+          <div class="trip-items-list">${pending.map((ti) => renderReturnItemCard(trip, ti, 'pending')).join('')}</div>
+        `;
+      }
+      if (recovered.length > 0) {
+        checklistHtml += `
+          <div class="trip-group-title"><span>已收回</span><span>${recovered.length}</span></div>
+          <div class="trip-items-list">${recovered.map((ti) => renderReturnItemCard(trip, ti, 'packed')).join('')}</div>
+        `;
+      }
+      if (carryItems.length === 0) {
+        checklistHtml += `<div class="detail-empty">本次无待清点物品</div>`;
+      }
+      if (consumed.length > 0) {
+        checklistHtml += `
+          <div class="trip-group-title"><span>已消耗 / 留当地</span><span>${consumed.length}</span></div>
+          <div class="trip-items-list">${consumed.map((ti) => renderReturnItemCard(trip, ti, 'consumed')).join('')}</div>
+        `;
+      }
+    }
+
+    container.innerHTML = `
+      <div class="trip-hero-card">
+        <div class="trip-hero-top">
+          <div class="trip-hero-title">
+            <span class="trip-hero-emoji">${escapeHtml(trip.emoji || '🧳')}</span>
+            <h2 class="trip-hero-name">${escapeHtml(trip.name)}</h2>
+          </div>
+          ${
+            cloud.readOnly
+              ? ''
+              : `<div class="card-action-group">
+                   <button type="button" class="mini-pill-btn" data-open-trip-templates>模板</button>
+                   <button type="button" class="row-icon-btn" data-edit-active-trip aria-label="出行设置">${EDIT_ICON_SVG}</button>
+                 </div>`
+          }
+        </div>
+        ${bagChipsHtml ? `<div class="trip-bags-row">${bagChipsHtml}</div>` : ''}
+        <div class="trip-phase-tabs" role="tablist">
+          <button type="button" class="trip-phase-tab ${!isReturning ? 'active' : ''}" data-trip-phase="packing">出发收拾</button>
+          <button type="button" class="trip-phase-tab ${isReturning ? 'active' : ''}" data-trip-phase="returning">返程清点</button>
+        </div>
+        <div class="trip-progress-wrap">
+          <div class="trip-progress-meta">
+            <span>${isReturning ? '返程收回进度' : '出发收拾进度'}</span>
+            <span>${prog.done} / ${prog.total}</span>
+          </div>
+          <div class="trip-progress-track">
+            <div class="trip-progress-bar ${prog.allDone ? 'is-done' : ''}" style="width:${pct}%"></div>
+          </div>
+        </div>
+      </div>
+
+      ${filterHtml}
+      ${checklistHtml}
+
+      ${
+        cloud.readOnly
+          ? ''
+          : `<div class="trip-footer-bar">
+               <button type="button" class="add-box-dashed-card" id="openTripAddItemBtn">
+                 <span aria-hidden="true">＋</span>
+                 <span>临时添加物品</span>
+               </button>
+               ${
+                 !isReturning
+                   ? `<button type="button" class="btn btn-primary btn-block" data-trip-phase="returning">进入返程清点</button>`
+                   : `<button type="button" class="btn btn-primary btn-block" id="openTripCompleteBtn">结束出行</button>`
+               }
+             </div>`
+      }
+    `;
+  }
+
+  function renderPackingItemCard(trip, ti, st, isPacked) {
+    const note = String(ti.note || '').trim();
+    const targetBox = ti.targetBoxId ? state.boxes.find((b) => b.id === ti.targetBoxId) : null;
+    const qtyBadge = !isPacked && st.inTargetQty > 0
+      ? `${st.inTargetQty}/${st.planQty}`
+      : `×${st.planQty}`;
+
+    let locHtml = '';
+    if (isPacked) {
+      const bagId = ti.targetBoxId || st.packedBagIds[0];
+      if (bagId) {
+        locHtml += `<span class="trip-item-loc-pill is-packed-bag">${escapeHtml(formatBoxShortLabel(bagId))}</span>`;
+      }
+      if (ti.originBoxId && state.boxes.some((b) => b.id === ti.originBoxId)) {
+        locHtml += `<span class="trip-item-loc-pill">原：${escapeHtml(formatBoxShortLabel(ti.originBoxId))}</span>`;
+      }
+    } else {
+      if (targetBox) {
+        locHtml += `<span class="trip-item-loc-pill is-target">→ ${escapeHtml(formatBoxShortLabel(targetBox.id))}</span>`;
+      }
+      if (st.homeMatches.length > 0) {
+        const first = st.homeMatches[0];
+        const extra = st.homeMatches.length > 1 ? ` 等${st.homeMatches.length}处` : '';
+        locHtml += `<span class="trip-item-loc-pill">📍 ${escapeHtml(formatBoxWithRoom(first.boxId))} ×${first.qty}${extra}</span>`;
+      } else {
+        locHtml += `<span class="trip-item-loc-pill">未在库</span>`;
+      }
+    }
+
+    const actionsHtml = cloud.readOnly
+      ? ''
+      : isPacked
+        ? `<div class="trip-item-actions">
+             <button type="button" class="trip-ghost-btn" data-trip-unpack="${escapeHtml(ti.id)}">撤回</button>
+           </div>`
+        : `<div class="trip-item-actions">
+             <button type="button" class="trip-pack-btn" data-trip-pack="${escapeHtml(ti.id)}">装入</button>
+             <button type="button" class="trip-ghost-btn" data-trip-skip="${escapeHtml(ti.id)}">不带</button>
+           </div>`;
+
+    return `
+      <div class="trip-item-card ${isPacked ? 'is-packed' : 'is-unpacked'}">
+        <div class="trip-item-main">
+          <span class="trip-item-status-dot">${isPacked ? '✓' : ''}</span>
+          <div class="trip-item-info">
+            <div class="trip-item-name-row">
+              <span class="trip-item-name">${escapeHtml(ti.name)}</span>
+              <span class="item-qty-badge">${escapeHtml(qtyBadge)}</span>
+            </div>
+            ${note ? `<span class="trip-item-note">${escapeHtml(note)}</span>` : ''}
+            <div class="trip-item-sub">${locHtml}</div>
+          </div>
+        </div>
+        ${actionsHtml}
+      </div>
+    `;
+  }
+
+  function renderSkippedItemCard(ti) {
+    const note = String(ti.note || '').trim();
+    return `
+      <div class="trip-item-card is-muted">
+        <div class="trip-item-main">
+          <div class="trip-item-info">
+            <div class="trip-item-name-row">
+              <span class="trip-item-name">${escapeHtml(ti.name)}</span>
+              <span class="item-qty-badge">×${ti.qty}</span>
+            </div>
+            ${note ? `<span class="trip-item-note">${escapeHtml(note)}</span>` : ''}
+          </div>
+        </div>
+        ${
+          cloud.readOnly
+            ? ''
+            : `<div class="trip-item-actions">
+                 <button type="button" class="trip-ghost-btn" data-trip-unskip="${escapeHtml(ti.id)}">恢复</button>
+               </div>`
+        }
+      </div>
+    `;
+  }
+
+  function renderReturnItemCard(trip, ti, status) {
+    const note = String(ti.note || '').trim();
+    const st = computeTripItemPackingState(trip, ti);
+    const bagId = ti.targetBoxId || st.packedBagIds[0] || (trip.bagBoxIds && trip.bagBoxIds[0]);
+    const isPacked = status === 'packed';
+    const isConsumed = status === 'consumed';
+    const cls = isPacked ? 'is-packed' : isConsumed ? 'is-muted' : 'is-unpacked';
+
+    let actionsHtml = '';
+    if (!cloud.readOnly) {
+      if (isConsumed) {
+        actionsHtml = `
+          <div class="trip-item-actions">
+            <button type="button" class="trip-ghost-btn" data-trip-return-status="${escapeHtml(ti.id)}" data-status="pending">撤销</button>
+          </div>
+        `;
+      } else if (isPacked) {
+        actionsHtml = `
+          <div class="trip-item-actions">
+            <button type="button" class="trip-ghost-btn" data-trip-return-status="${escapeHtml(ti.id)}" data-status="pending">取消</button>
+          </div>
+        `;
+      } else {
+        actionsHtml = `
+          <div class="trip-item-actions">
+            <button type="button" class="trip-pack-btn" data-trip-return-status="${escapeHtml(ti.id)}" data-status="packed">已收回</button>
+            <button type="button" class="trip-ghost-btn" data-trip-return-status="${escapeHtml(ti.id)}" data-status="consumed">已消耗</button>
+          </div>
+        `;
+      }
+    }
+
+    return `
+      <div class="trip-item-card ${cls}">
+        <button type="button" class="trip-item-main" ${!cloud.readOnly && !isConsumed ? `data-trip-return-status="${escapeHtml(ti.id)}" data-status="${isPacked ? 'pending' : 'packed'}"` : ''}>
+          <span class="trip-item-status-dot">${isPacked ? '✓' : ''}</span>
+          <div class="trip-item-info">
+            <div class="trip-item-name-row">
+              <span class="trip-item-name">${escapeHtml(ti.name)}</span>
+              <span class="item-qty-badge">×${ti.qty}</span>
+            </div>
+            ${note ? `<span class="trip-item-note">${escapeHtml(note)}</span>` : ''}
+            <div class="trip-item-sub">
+              ${bagId ? `<span class="trip-item-loc-pill ${isPacked ? 'is-packed-bag' : ''}">${escapeHtml(formatBoxShortLabel(bagId))}</span>` : ''}
+            </div>
+          </div>
+        </button>
+        ${actionsHtml}
+      </div>
+    `;
+  }
+
+  function renderTripHomeView(container) {
+    const templatesHtml = tripState.templates.length > 0
+      ? tripState.templates.map((tpl) => renderTripTemplateCard(tpl)).join('')
+      : `<div class="detail-empty">暂无出行模板</div>`;
+
+    const recentHtml = tripState.recentTrips.length > 0
+      ? `
+        <div class="trip-block-header">
+          <h3 class="trip-block-title">最近出行</h3>
+        </div>
+        <div class="entity-list">
+          ${tripState.recentTrips
+            .map((t) => {
+              const dt = t.updatedAt ? new Date(t.updatedAt).toLocaleDateString('zh-CN') : '';
+              const cnt = (t.items || []).filter((i) => !i.skipped).length;
+              return `
+                <div class="trip-template-card">
+                  <div class="trip-template-main">
+                    <span class="trip-template-emoji">${escapeHtml(t.emoji || '🧳')}</span>
+                    <div class="trip-template-meta">
+                      <span class="trip-template-name">${escapeHtml(t.name)}</span>
+                      <span class="trip-template-sub">${dt} · ${cnt} 项</span>
+                    </div>
+                  </div>
+                  ${
+                    cloud.readOnly
+                      ? ''
+                      : `<div class="card-action-group">
+                           <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-trip="${escapeHtml(t.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
+                         </div>`
+                  }
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `
+      : '';
+
+    container.innerHTML = `
+      <div class="trip-block-header">
+        <h3 class="trip-block-title">出行模板</h3>
+        ${
+          cloud.readOnly
+            ? ''
+            : `<button type="button" class="mini-pill-btn" id="startBlankTripBtn">＋ 空白出行</button>`
+        }
+      </div>
+      <div class="entity-list">${templatesHtml}</div>
+      ${
+        cloud.readOnly
+          ? ''
+          : `<button type="button" class="add-box-dashed-card" id="openNewTripTemplateBtn">
+               <span aria-hidden="true">＋</span>
+               <span>新建出行模板</span>
+             </button>`
+      }
+      ${recentHtml}
+    `;
+  }
+
+  function renderTripTemplateCard(tpl, allowStart = true) {
+    const bagLabels = (tpl.bagBoxIds || [])
+      .map((id) => state.boxes.find((b) => b.id === id))
+      .filter(Boolean)
+      .map((b) => `${getContainerTypeById(b.containerType).emoji} #${b.code}`)
+      .join(' · ');
+    const itemCount = Array.isArray(tpl.items) ? tpl.items.length : 0;
+    const sub = [bagLabels, `${itemCount} 项`].filter(Boolean).join(' · ');
+
+    return `
+      <div class="trip-template-card">
+        <button type="button" class="trip-template-main" ${allowStart && !cloud.readOnly ? `data-start-from-template="${escapeHtml(tpl.id)}"` : ''}>
+          <span class="trip-template-emoji">${escapeHtml(tpl.emoji || '🧳')}</span>
+          <div class="trip-template-meta">
+            <span class="trip-template-name">${escapeHtml(tpl.name)}</span>
+            <span class="trip-template-sub">${escapeHtml(sub)}</span>
+          </div>
+        </button>
+        ${
+          cloud.readOnly
+            ? ''
+            : `<div class="card-action-group">
+                 <button type="button" class="row-icon-btn" data-edit-trip-template="${escapeHtml(tpl.id)}" aria-label="编辑模板">${EDIT_ICON_SVG}</button>
+                 <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-trip-template="${escapeHtml(tpl.id)}" aria-label="删除模板">${DELETE_ICON_SVG}</button>
+               </div>`
+        }
+      </div>
+    `;
+  }
+
+  function renderTripTemplatesSheet() {
+    const listEl = $('tripTemplatesSheetList');
+    if (!tripState.templates.length) {
+      listEl.innerHTML = `<div class="detail-empty">暂无模板</div>`;
+      return;
+    }
+    listEl.innerHTML = tripState.templates
+      .map((tpl) => renderTripTemplateCard(tpl, !tripState.activeTrip))
+      .join('');
+  }
+
+  function renderTripBagChips(containerId, selectedIds) {
+    const boxes = getSortedBoxesForTripPicker();
+    const selSet = new Set(selectedIds);
+    const el = $(containerId);
+    if (!boxes.length) {
+      el.innerHTML = `<div class="detail-empty">请先在收纳里新建书包或行李箱</div>`;
+      return;
+    }
+    el.innerHTML = boxes
+      .map((b) => {
+        const active = selSet.has(b.id);
+        return `
+          <button type="button" class="choice-chip ${active ? 'active' : ''}" data-toggle-trip-bag="${escapeHtml(b.id)}">
+            <span>${escapeHtml(formatBoxSelectLabel(b))}</span>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function openTripTemplateForm(templateId = null) {
+    if (cloud.readOnly) return;
+    const editing = templateId ? tripState.templates.find((t) => t.id === templateId) : null;
+    $('tripTemplateFormId').value = editing ? editing.id : '';
+    $('tripTemplateFormTitle').textContent = editing ? '编辑出行模板' : '新建出行模板';
+    $('tripTemplateNameInput').value = editing ? editing.name : '';
+    ui.tripTplEmoji = editing ? (editing.emoji || '🧳') : '🧳';
+
+    const validBoxIds = new Set(state.boxes.map((b) => b.id));
+    if (editing) {
+      ui.tripTplBagIds = (editing.bagBoxIds || []).filter((id) => validBoxIds.has(id));
+      ui.tripTplItems = (editing.items || []).map((it) => ({
+        id: it.id || uid('tpi'),
+        name: it.name,
+        qty: Math.max(1, Number(it.qty) || 1),
+        note: it.note || '',
+        targetBoxId: it.targetBoxId && validBoxIds.has(it.targetBoxId) ? it.targetBoxId : ''
+      }));
+    } else {
+      const defaultBags = getSortedBoxesForTripPicker()
+        .filter((b) => {
+          const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType;
+          return t === 'backpack' || t === 'suitcase';
+        })
+        .slice(0, 2)
+        .map((b) => b.id);
+      ui.tripTplBagIds = defaultBags.length ? defaultBags : (state.boxes[0] ? [state.boxes[0].id] : []);
+      ui.tripTplItems = [];
+    }
+
+    ui.tripTplDraftQty = 1;
+    $('tripTplItemNameInput').value = '';
+    $('tripTplItemNoteInput').value = '';
+    $('tripTplQtyVal').textContent = '1';
+    $('tripTplSuggestList').classList.add('hidden');
+
+    renderTripTemplateFormUi();
+    openSheet('tripTemplateFormSheet');
+  }
+
+  function renderTripTemplateFormUi() {
+    $('tripTemplateEmojiPicker').innerHTML = TRIP_EMOJIS
+      .map((em) => `<button type="button" class="emoji-chip ${ui.tripTplEmoji === em ? 'active' : ''}" data-pick-tpl-emoji="${em}">${em}</button>`)
+      .join('');
+    renderTripBagChips('tripTemplateBagChoices', ui.tripTplBagIds);
+
+    const targetSelect = $('tripTplItemTargetBoxSelect');
+    const selectedBags = ui.tripTplBagIds
+      .map((id) => state.boxes.find((b) => b.id === id))
+      .filter(Boolean);
+    const prevVal = targetSelect.value;
+    targetSelect.innerHTML =
+      `<option value="">任意随行收纳位</option>` +
+      selectedBags
+        .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(formatBoxSelectLabel(b))}</option>`)
+        .join('');
+    if (prevVal && selectedBags.some((b) => b.id === prevVal)) {
+      targetSelect.value = prevVal;
+    }
+
+    $('tripTemplateItemsCount').textContent = `${ui.tripTplItems.length} 项`;
+    const listEl = $('tripTemplateItemsList');
+    if (!ui.tripTplItems.length) {
+      listEl.innerHTML = `<div class="detail-empty">暂未添加物品</div>`;
+      return;
+    }
+    listEl.innerHTML = ui.tripTplItems
+      .map((it, idx) => {
+        const subParts = [];
+        if (it.note) subParts.push(it.note);
+        if (it.targetBoxId) subParts.push(`→ ${formatBoxShortLabel(it.targetBoxId)}`);
+        return `
+          <div class="trip-draft-row">
+            <div class="trip-draft-info">
+              <span class="trip-draft-name">${escapeHtml(it.name)} ×${it.qty}</span>
+              ${subParts.length ? `<span class="trip-draft-sub">${escapeHtml(subParts.join(' · '))}</span>` : ''}
+            </div>
+            <button type="button" class="row-icon-btn row-icon-btn-danger" data-remove-tpl-item="${idx}" aria-label="移除">${DELETE_ICON_SVG}</button>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderInventorySuggestions(query, listEl) {
+    const q = String(query || '').trim().toLowerCase();
+    const seen = new Set();
+    const suggestions = [];
+    for (const inv of state.items) {
+      const key = `${inv.name.trim()}||${String(inv.note || '').trim()}`;
+      if (seen.has(key)) continue;
+      if (q && !inv.name.toLowerCase().includes(q) && !String(inv.note || '').toLowerCase().includes(q)) {
+        continue;
+      }
+      seen.add(key);
+      suggestions.push(inv);
+      if (suggestions.length >= 6) break;
+    }
+    if (!suggestions.length) {
+      listEl.classList.add('hidden');
+      return;
+    }
+    listEl.innerHTML = suggestions
+      .map((inv) => {
+        const note = String(inv.note || '').trim();
+        return `
+          <button type="button" class="trip-suggest-item" data-suggest-name="${escapeHtml(inv.name)}" data-suggest-note="${escapeHtml(note)}">
+            <span>${escapeHtml(inv.name)}${note ? `（${escapeHtml(note)}）` : ''}</span>
+            <span class="trip-suggest-loc">${escapeHtml(formatBoxShortLabel(inv.boxId))}</span>
+          </button>
+        `;
+      })
+      .join('');
+    listEl.classList.remove('hidden');
+  }
+
+  function openTripStartSheet(templateId = null) {
+    if (cloud.readOnly) return;
+    if (state.boxes.length === 0) {
+      showToast('请先新建书包或行李箱收纳位');
+      return;
+    }
+    const tpl = templateId ? tripState.templates.find((t) => t.id === templateId) : null;
+    $('tripStartTemplateId').value = tpl ? tpl.id : '';
+    $('tripStartTitle').textContent = tpl ? `出发 · ${tpl.name}` : '空白出行';
+    $('tripStartNameInput').value = tpl ? tpl.name : '';
+    ui.tripStartEmoji = tpl ? (tpl.emoji || '🧳') : '🧳';
+
+    const validBoxIds = new Set(state.boxes.map((b) => b.id));
+    if (tpl && Array.isArray(tpl.bagBoxIds)) {
+      ui.tripStartBagIds = tpl.bagBoxIds.filter((id) => validBoxIds.has(id));
+    } else {
+      const defaults = getSortedBoxesForTripPicker()
+        .filter((b) => {
+          const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType;
+          return t === 'backpack' || t === 'suitcase';
+        })
+        .slice(0, 2)
+        .map((b) => b.id);
+      ui.tripStartBagIds = defaults.length ? defaults : [state.boxes[0].id];
+    }
+
+    renderTripStartSheetUi();
+    openSheet('tripStartSheet');
+  }
+
+  function renderTripStartSheetUi() {
+    $('tripStartEmojiPicker').innerHTML = TRIP_EMOJIS
+      .map((em) => `<button type="button" class="emoji-chip ${ui.tripStartEmoji === em ? 'active' : ''}" data-pick-start-emoji="${em}">${em}</button>`)
+      .join('');
+    renderTripBagChips('tripStartBagChoices', ui.tripStartBagIds);
+    $('tripStartSubmitBtn').disabled = ui.tripStartBagIds.length === 0;
+  }
+
+  function openTripEditSheet() {
+    const trip = tripState.activeTrip;
+    if (!trip || cloud.readOnly) return;
+    $('tripEditNameInput').value = trip.name || '';
+    const validBoxIds = new Set(state.boxes.map((b) => b.id));
+    ui.tripEditBagIds = (trip.bagBoxIds || []).filter((id) => validBoxIds.has(id));
+    renderTripBagChips('tripEditBagChoices', ui.tripEditBagIds);
+    openSheet('tripEditSheet');
+  }
+
+  function openTripAddItemSheet() {
+    const trip = tripState.activeTrip;
+    if (!trip || cloud.readOnly) return;
+    ui.tripAddQty = 1;
+    $('tripAddNameInput').value = '';
+    $('tripAddNoteInput').value = '';
+    $('tripAddQtyVal').textContent = '1';
+    $('tripAddSuggestList').classList.add('hidden');
+
+    const bags = (trip.bagBoxIds || [])
+      .map((id) => state.boxes.find((b) => b.id === id))
+      .filter(Boolean);
+    $('tripAddTargetBoxSelect').innerHTML =
+      `<option value="">任意随行收纳位</option>` +
+      bags.map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(formatBoxSelectLabel(b))}</option>`).join('');
+    if (ui.tripBagFilter !== 'all' && bags.some((b) => b.id === ui.tripBagFilter)) {
+      $('tripAddTargetBoxSelect').value = ui.tripBagFilter;
+    }
+
+    openSheet('tripAddItemSheet');
+    $('tripAddNameInput').focus();
+  }
+
+  async function handlePackTripItem(tripItemId) {
+    const trip = tripState.activeTrip;
+    if (!trip || cloud.readOnly) return;
+    const ti = (trip.items || []).find((i) => i.id === tripItemId);
+    if (!ti) return;
+
+    const st = computeTripItemPackingState(trip, ti);
+    const bags = (trip.bagBoxIds || []).filter((id) => state.boxes.some((b) => b.id === id));
+    const hasSpecificTarget = ti.targetBoxId && bags.includes(ti.targetBoxId);
+    const needsBagChoice = !hasSpecificTarget && bags.length > 1;
+    const needsSourceChoice = st.homeMatches.length > 1;
+
+    if (!needsBagChoice && !needsSourceChoice) {
+      const targetBoxId = hasSpecificTarget ? ti.targetBoxId : (bags[0] || '');
+      const sourceItemId = st.homeMatches.length === 1 ? st.homeMatches[0].id : '';
+      await executePackTripItem(trip.id, ti.id, sourceItemId, targetBoxId);
+      return;
+    }
+
+    $('tripPackItemId').value = ti.id;
+    $('tripPackItemName').textContent = `${ti.name} ×${ti.qty}`;
+    $('tripPackItemSub').textContent = ti.note ? `备注：${ti.note}` : '选择装入位置';
+
+    const sourceField = $('tripPackSourceField');
+    const sourceSelect = $('tripPackSourceSelect');
+    if (st.homeMatches.length > 0) {
+      sourceField.classList.remove('hidden');
+      sourceSelect.innerHTML =
+        st.homeMatches
+          .map((inv) => `<option value="${escapeHtml(inv.id)}">${escapeHtml(formatBoxWithRoom(inv.boxId))}（现有 ×${inv.qty}）</option>`)
+          .join('') +
+        `<option value="">不从原收纳位移动（直接新增入包）</option>`;
+    } else {
+      sourceField.classList.add('hidden');
+      sourceSelect.innerHTML = `<option value="">直接新增入包</option>`;
+    }
+
+    const targetSelect = $('tripPackTargetSelect');
+    targetSelect.innerHTML = bags
+      .map((id) => `<option value="${escapeHtml(id)}" ${id === ti.targetBoxId ? 'selected' : ''}>${escapeHtml(formatBoxShortLabel(id))}</option>`)
+      .join('');
+
+    openSheet('tripPackPickerSheet');
+  }
+
+  async function executePackTripItem(tripId, tripItemId, sourceItemId, targetBoxId) {
+    const res = await runCloudWrite(() =>
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripId)}/items/${encodeURIComponent(tripItemId)}/pack`, {
+        method: 'POST',
+        body: JSON.stringify({
+          sourceItemId: sourceItemId || '',
+          targetBoxId: targetBoxId || ''
+        })
+      })
+    );
+    if (res) {
+      applyTripDetailResponse(res);
+      showToast(`已装入 ${targetBoxId ? formatBoxShortLabel(targetBoxId) : '随行包'}`);
+    }
+  }
+
+  function openTripCompleteSheet() {
+    const trip = tripState.activeTrip;
+    if (!trip || cloud.readOnly) return;
+
+    const restorable = [];
+    for (const ti of trip.items || []) {
+      if (ti.skipped || ti.returnStatus === 'consumed') continue;
+      if (!ti.originBoxId || !state.boxes.some((b) => b.id === ti.originBoxId)) continue;
+      const st = computeTripItemPackingState(trip, ti);
+      if (st.inTargetQty <= 0) continue;
+      const moveQty = ti.packedQty > 0 ? Math.min(ti.packedQty, st.inTargetQty) : Math.min(ti.qty, st.inTargetQty);
+      if (moveQty <= 0) continue;
+      restorable.push({ ti, moveQty });
+    }
+
+    const restoreSection = $('tripRestoreSection');
+    const restoreList = $('tripRestoreList');
+    const confirmBtn = $('confirmCompleteTripBtn');
+    const skipRestoreBtn = $('completeWithoutRestoreBtn');
+
+    if (restorable.length > 0) {
+      restoreSection.classList.remove('hidden');
+      skipRestoreBtn.classList.remove('hidden');
+      restoreList.innerHTML = restorable
+        .map(({ ti, moveQty }) => `
+          <label class="trip-restore-row">
+            <input type="checkbox" class="trip-restore-checkbox" value="${escapeHtml(ti.id)}" checked />
+            <div class="trip-restore-text">
+              <span class="trip-restore-name">${escapeHtml(ti.name)} ×${moveQty}</span>
+              <span class="trip-restore-dest">→ ${escapeHtml(formatBoxWithRoom(ti.originBoxId))}</span>
+            </div>
+          </label>
+        `)
+        .join('');
+      updateTripCompleteButtonText();
+    } else {
+      restoreSection.classList.add('hidden');
+      skipRestoreBtn.classList.add('hidden');
+      restoreList.innerHTML = '';
+      confirmBtn.textContent = '结束出行';
+    }
+
+    openSheet('tripCompleteSheet');
+  }
+
+  function updateTripCompleteButtonText() {
+    const boxes = Array.from(document.querySelectorAll('.trip-restore-checkbox'));
+    const checked = boxes.filter((c) => c.checked).length;
+    $('confirmCompleteTripBtn').textContent = checked > 0 ? `归位并结束（${checked} 项）` : '结束出行';
+    $('tripRestoreToggleAllBtn').textContent = checked === boxes.length ? '全不选' : '全选';
+  }
+
+  async function submitCompleteTrip(restoreIds) {
+    const trip = tripState.activeTrip;
+    if (!trip) return;
+    const res = await runCloudWrite(() =>
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(trip.id)}/complete`, {
+        method: 'POST',
+        body: JSON.stringify({ restoreTripItemIds: restoreIds })
+      })
+    );
+    if (res) {
+      closeSheet();
+      applyTripDetailResponse(res);
+      showToast(res.restoredCount > 0 ? `出行已结束，已归位 ${res.restoredCount} 项` : '出行已结束');
+    }
+  }
+
+  function bindTripEvents() {
+    // Top mode switcher & active trip banner
+    $('modeSwitcher').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-app-mode]');
+      if (!btn) return;
+      setAppMode(btn.dataset.appMode);
+    });
+    $('activeTripBanner').addEventListener('click', () => setAppMode('trip'));
+
+    // Main Trip Section event delegation
+    $('tripSection').addEventListener('click', async (e) => {
+      const openBagBtn = e.target.closest('[data-trip-open-bag]');
+      if (openBagBtn) {
+        openBoxDetail(openBagBtn.dataset.tripOpenBag);
+        return;
+      }
+
+      if (e.target.closest('[data-open-trip-templates]')) {
+        renderTripTemplatesSheet();
+        openSheet('tripTemplatesSheet');
+        return;
+      }
+
+      if (e.target.closest('[data-edit-active-trip]')) {
+        openTripEditSheet();
+        return;
+      }
+
+      const phaseBtn = e.target.closest('[data-trip-phase]');
+      if (phaseBtn && tripState.activeTrip) {
+        const nextPhase = phaseBtn.dataset.tripPhase;
+        if (nextPhase === tripState.activeTrip.phase || cloud.readOnly) return;
+        const res = await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripState.activeTrip.id)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ phase: nextPhase })
+          })
+        );
+        if (res) {
+          applyTripDetailResponse(res);
+          showToast(nextPhase === 'returning' ? '已进入返程清点' : '已切回出发收拾');
+        }
+        return;
+      }
+
+      const filterBtn = e.target.closest('[data-trip-bag-filter]');
+      if (filterBtn) {
+        ui.tripBagFilter = filterBtn.dataset.tripBagFilter;
+        renderTripSection();
+        return;
+      }
+
+      const packBtn = e.target.closest('[data-trip-pack]');
+      if (packBtn) {
+        await handlePackTripItem(packBtn.dataset.tripPack);
+        return;
+      }
+
+      const unpackBtn = e.target.closest('[data-trip-unpack]');
+      if (unpackBtn && tripState.activeTrip) {
+        const itemId = unpackBtn.dataset.tripUnpack;
+        const res = await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripState.activeTrip.id)}/items/${encodeURIComponent(itemId)}/unpack`, {
+            method: 'POST',
+            body: '{}'
+          })
+        );
+        if (res) {
+          applyTripDetailResponse(res);
+          showToast('已撤回');
+        }
+        return;
+      }
+
+      const skipBtn = e.target.closest('[data-trip-skip]');
+      if (skipBtn && tripState.activeTrip) {
+        const itemId = skipBtn.dataset.tripSkip;
+        const res = await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripState.activeTrip.id)}/items/${encodeURIComponent(itemId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ skipped: true })
+          })
+        );
+        if (res) {
+          applyTripDetailResponse(res);
+          showToast('已标记本次不带');
+        }
+        return;
+      }
+
+      const unskipBtn = e.target.closest('[data-trip-unskip]');
+      if (unskipBtn && tripState.activeTrip) {
+        const itemId = unskipBtn.dataset.tripUnskip;
+        const res = await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripState.activeTrip.id)}/items/${encodeURIComponent(itemId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ skipped: false })
+          })
+        );
+        if (res) {
+          applyTripDetailResponse(res);
+          showToast('已恢复携带');
+        }
+        return;
+      }
+
+      const retBtn = e.target.closest('[data-trip-return-status]');
+      if (retBtn && tripState.activeTrip && !cloud.readOnly) {
+        const itemId = retBtn.dataset.tripReturnStatus;
+        const status = retBtn.dataset.status;
+        const res = await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripState.activeTrip.id)}/items/${encodeURIComponent(itemId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ returnStatus: status })
+          })
+        );
+        if (res) {
+          applyTripDetailResponse(res);
+          if (status === 'consumed') showToast('已标记消耗并扣减库存');
+          else if (status === 'packed') showToast('已收回');
+        }
+        return;
+      }
+
+      if (e.target.closest('#openTripAddItemBtn')) {
+        openTripAddItemSheet();
+        return;
+      }
+
+      if (e.target.closest('#openTripCompleteBtn')) {
+        openTripCompleteSheet();
+        return;
+      }
+
+      if (e.target.closest('#openNewTripTemplateBtn')) {
+        openTripTemplateForm(null);
+        return;
+      }
+
+      if (e.target.closest('#startBlankTripBtn')) {
+        openTripStartSheet(null);
+        return;
+      }
+
+      const startTplBtn = e.target.closest('[data-start-from-template]');
+      if (startTplBtn) {
+        openTripStartSheet(startTplBtn.dataset.startFromTemplate);
+        return;
+      }
+
+      const editTplBtn = e.target.closest('[data-edit-trip-template]');
+      if (editTplBtn) {
+        openTripTemplateForm(editTplBtn.dataset.editTripTemplate);
+        return;
+      }
+
+      const delTplBtn = e.target.closest('[data-delete-trip-template]');
+      if (delTplBtn) {
+        await deleteTripTemplateById(delTplBtn.dataset.deleteTripTemplate);
+        return;
+      }
+
+      const delTripBtn = e.target.closest('[data-delete-trip]');
+      if (delTripBtn) {
+        const tripId = delTripBtn.dataset.deleteTrip;
+        if (!(await confirmDialog('确定删除这条出行记录吗？', { confirmText: '删除' }))) return;
+        const res = await runCloudWrite(() =>
+          apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(tripId)}`, { method: 'DELETE' })
+        );
+        if (res) {
+          tripState.recentTrips = tripState.recentTrips.filter((t) => t.id !== tripId);
+          renderTripSection();
+          showToast('已删除');
+        }
+      }
+    });
+
+    // Templates Sheet (when active trip is running)
+    $('openNewTemplateFromSheetBtn').addEventListener('click', () => openTripTemplateForm(null));
+    $('tripTemplatesSheetList').addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-trip-template]');
+      if (editBtn) {
+        openTripTemplateForm(editBtn.dataset.editTripTemplate);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-trip-template]');
+      if (delBtn) {
+        await deleteTripTemplateById(delBtn.dataset.deleteTripTemplate);
+      }
+    });
+
+    // Template Form Sheet
+    $('tripTemplateEmojiPicker').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-tpl-emoji]');
+      if (!btn) return;
+      ui.tripTplEmoji = btn.dataset.pickTplEmoji;
+      renderTripTemplateFormUi();
+    });
+
+    $('tripTemplateBagChoices').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle-trip-bag]');
+      if (!btn) return;
+      const id = btn.dataset.toggleTripBag;
+      if (ui.tripTplBagIds.includes(id)) {
+        ui.tripTplBagIds = ui.tripTplBagIds.filter((x) => x !== id);
+      } else {
+        ui.tripTplBagIds.push(id);
+      }
+      renderTripTemplateFormUi();
+    });
+
+    $('tripTplQtyMinus').addEventListener('click', () => {
+      ui.tripTplDraftQty = Math.max(1, ui.tripTplDraftQty - 1);
+      $('tripTplQtyVal').textContent = String(ui.tripTplDraftQty);
+    });
+    $('tripTplQtyPlus').addEventListener('click', () => {
+      ui.tripTplDraftQty = Math.min(9999, ui.tripTplDraftQty + 1);
+      $('tripTplQtyVal').textContent = String(ui.tripTplDraftQty);
+    });
+
+    $('tripTplItemNameInput').addEventListener('input', (e) => {
+      renderInventorySuggestions(e.target.value, $('tripTplSuggestList'));
+    });
+    $('tripTplItemNameInput').addEventListener('focus', (e) => {
+      renderInventorySuggestions(e.target.value, $('tripTplSuggestList'));
+    });
+    $('tripTplSuggestList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-suggest-name]');
+      if (!btn) return;
+      $('tripTplItemNameInput').value = btn.dataset.suggestName;
+      $('tripTplItemNoteInput').value = btn.dataset.suggestNote || '';
+      $('tripTplSuggestList').classList.add('hidden');
+    });
+
+    $('tripTplAddItemBtn').addEventListener('click', () => {
+      const rawName = $('tripTplItemNameInput').value.trim();
+      if (!rawName) return;
+      const parsed = parseBulkItems(rawName, ui.tripTplDraftQty);
+      const note = $('tripTplItemNoteInput').value.trim();
+      const targetBoxId = $('tripTplItemTargetBoxSelect').value || '';
+      for (const p of parsed) {
+        ui.tripTplItems.push({
+          id: uid('tpi'),
+          name: p.name,
+          qty: p.qty,
+          note,
+          targetBoxId
+        });
+      }
+      $('tripTplItemNameInput').value = '';
+      $('tripTplItemNoteInput').value = '';
+      ui.tripTplDraftQty = 1;
+      $('tripTplQtyVal').textContent = '1';
+      $('tripTplSuggestList').classList.add('hidden');
+      renderTripTemplateFormUi();
+      $('tripTplItemNameInput').focus();
+    });
+
+    $('tripTemplateItemsList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-tpl-item]');
+      if (!btn) return;
+      const idx = Number(btn.dataset.removeTplItem);
+      if (!Number.isNaN(idx)) {
+        ui.tripTplItems.splice(idx, 1);
+        renderTripTemplateFormUi();
+      }
+    });
+
+    $('tripTemplateForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('tripTemplateNameInput').value.trim();
+      if (!name) return;
+
+      // Also absorb pending typed item if user forgot to click "+ 加入"
+      const pendingName = $('tripTplItemNameInput').value.trim();
+      if (pendingName) {
+        const parsed = parseBulkItems(pendingName, ui.tripTplDraftQty);
+        const note = $('tripTplItemNoteInput').value.trim();
+        const targetBoxId = $('tripTplItemTargetBoxSelect').value || '';
+        for (const p of parsed) {
+          ui.tripTplItems.push({ id: uid('tpi'), name: p.name, qty: p.qty, note, targetBoxId });
+        }
+      }
+
+      const templateId = $('tripTemplateFormId').value || uid('tpl');
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/templates/${encodeURIComponent(templateId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name,
+            emoji: ui.tripTplEmoji || '🧳',
+            bagBoxIds: ui.tripTplBagIds,
+            items: ui.tripTplItems
+          })
+        })
+      );
+      if (res && res.template) {
+        const idx = tripState.templates.findIndex((t) => t.id === res.template.id);
+        if (idx >= 0) tripState.templates[idx] = res.template;
+        else tripState.templates.unshift(res.template);
+        closeSheet();
+        renderTripSection();
+        showToast('模板已保存');
+      }
+    });
+
+    // Start Trip Sheet
+    $('tripStartEmojiPicker').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-start-emoji]');
+      if (!btn) return;
+      ui.tripStartEmoji = btn.dataset.pickStartEmoji;
+      renderTripStartSheetUi();
+    });
+
+    $('tripStartBagChoices').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle-trip-bag]');
+      if (!btn) return;
+      const id = btn.dataset.toggleTripBag;
+      if (ui.tripStartBagIds.includes(id)) {
+        ui.tripStartBagIds = ui.tripStartBagIds.filter((x) => x !== id);
+      } else {
+        ui.tripStartBagIds.push(id);
+      }
+      renderTripStartSheetUi();
+    });
+
+    $('tripStartForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = $('tripStartNameInput').value.trim();
+      if (!name || !ui.tripStartBagIds.length) return;
+      const templateId = $('tripStartTemplateId').value || '';
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips`, {
+          method: 'POST',
+          body: JSON.stringify({
+            templateId,
+            name,
+            emoji: ui.tripStartEmoji || '🧳',
+            bagBoxIds: ui.tripStartBagIds
+          })
+        })
+      );
+      if (res) {
+        closeSheet();
+        applyTripDetailResponse(res);
+        showToast('开始收拾');
+      }
+    });
+
+    // Edit Active Trip Sheet
+    $('tripEditBagChoices').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle-trip-bag]');
+      if (!btn) return;
+      const id = btn.dataset.toggleTripBag;
+      if (ui.tripEditBagIds.includes(id)) {
+        if (ui.tripEditBagIds.length <= 1) {
+          showToast('至少保留 1 个随行收纳位');
+          return;
+        }
+        ui.tripEditBagIds = ui.tripEditBagIds.filter((x) => x !== id);
+      } else {
+        ui.tripEditBagIds.push(id);
+      }
+      renderTripBagChips('tripEditBagChoices', ui.tripEditBagIds);
+    });
+
+    $('tripEditForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const trip = tripState.activeTrip;
+      const name = $('tripEditNameInput').value.trim();
+      if (!trip || !name || !ui.tripEditBagIds.length) return;
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(trip.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name,
+            bagBoxIds: ui.tripEditBagIds
+          })
+        })
+      );
+      if (res) {
+        closeSheet();
+        applyTripDetailResponse(res);
+        showToast('已保存');
+      }
+    });
+
+    $('deleteActiveTripBtn').addEventListener('click', async () => {
+      const trip = tripState.activeTrip;
+      if (!trip) return;
+      if (!(await confirmDialog(`确定取消「${trip.name}」本次出行吗？`, { confirmText: '取消出行' }))) return;
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(trip.id)}`, {
+          method: 'DELETE'
+        })
+      );
+      if (res) {
+        tripState.activeTrip = null;
+        closeSheet();
+        renderAll();
+        showToast('已取消出行');
+      }
+    });
+
+    // Add Ad-hoc Item Sheet
+    $('tripAddQtyMinus').addEventListener('click', () => {
+      ui.tripAddQty = Math.max(1, ui.tripAddQty - 1);
+      $('tripAddQtyVal').textContent = String(ui.tripAddQty);
+    });
+    $('tripAddQtyPlus').addEventListener('click', () => {
+      ui.tripAddQty = Math.min(9999, ui.tripAddQty + 1);
+      $('tripAddQtyVal').textContent = String(ui.tripAddQty);
+    });
+    $('tripAddNameInput').addEventListener('input', (e) => {
+      renderInventorySuggestions(e.target.value, $('tripAddSuggestList'));
+    });
+    $('tripAddNameInput').addEventListener('focus', (e) => {
+      renderInventorySuggestions(e.target.value, $('tripAddSuggestList'));
+    });
+    $('tripAddSuggestList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-suggest-name]');
+      if (!btn) return;
+      $('tripAddNameInput').value = btn.dataset.suggestName;
+      $('tripAddNoteInput').value = btn.dataset.suggestNote || '';
+      $('tripAddSuggestList').classList.add('hidden');
+    });
+
+    $('tripAddItemForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const trip = tripState.activeTrip;
+      const rawName = $('tripAddNameInput').value.trim();
+      if (!trip || !rawName) return;
+      const parsed = parseBulkItems(rawName, ui.tripAddQty);
+      const note = $('tripAddNoteInput').value.trim();
+      const targetBoxId = $('tripAddTargetBoxSelect').value || '';
+      const res = await runCloudWrite(() =>
+        apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/${encodeURIComponent(trip.id)}/items`, {
+          method: 'POST',
+          body: JSON.stringify({
+            items: parsed.map((p) => ({ name: p.name, qty: p.qty, note, targetBoxId })),
+            packImmediately: false
+          })
+        })
+      );
+      if (res) {
+        closeSheet();
+        applyTripDetailResponse(res);
+        showToast('已添加到清单');
+      }
+    });
+
+    // Pack Picker Sheet
+    $('tripPackPickerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const trip = tripState.activeTrip;
+      const tripItemId = $('tripPackItemId').value;
+      const sourceItemId = $('tripPackSourceSelect').value || '';
+      const targetBoxId = $('tripPackTargetSelect').value || '';
+      if (!trip || !tripItemId || !targetBoxId) return;
+      closeSheet();
+      await executePackTripItem(trip.id, tripItemId, sourceItemId, targetBoxId);
+    });
+
+    // Complete Trip & Restore Sheet
+    $('tripRestoreList').addEventListener('change', updateTripCompleteButtonText);
+    $('tripRestoreToggleAllBtn').addEventListener('click', () => {
+      const boxes = Array.from(document.querySelectorAll('.trip-restore-checkbox'));
+      const allChecked = boxes.every((c) => c.checked);
+      boxes.forEach((c) => { c.checked = !allChecked; });
+      updateTripCompleteButtonText();
+    });
+    $('confirmCompleteTripBtn').addEventListener('click', async () => {
+      const restoreIds = Array.from(document.querySelectorAll('.trip-restore-checkbox'))
+        .filter((c) => c.checked)
+        .map((c) => c.value);
+      await submitCompleteTrip(restoreIds);
+    });
+    $('completeWithoutRestoreBtn').addEventListener('click', async () => {
+      await submitCompleteTrip([]);
+    });
+
+    // Hide autocomplete dropdown on outside click
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.trip-suggest-wrap')) {
+        $('tripTplSuggestList').classList.add('hidden');
+        $('tripAddSuggestList').classList.add('hidden');
+      }
+    });
+  }
+
+  async function deleteTripTemplateById(templateId) {
+    const tpl = tripState.templates.find((t) => t.id === templateId);
+    if (!(await confirmDialog(`确定删除模板「${tpl ? tpl.name : ''}」吗？`, { confirmText: '删除' }))) return;
+    const res = await runCloudWrite(() =>
+      apiRequest(`spaces/${encodeURIComponent(cloud.code)}/trips/templates/${encodeURIComponent(templateId)}`, {
+        method: 'DELETE'
+      })
+    );
+    if (res) {
+      tripState.templates = tripState.templates.filter((t) => t.id !== templateId);
+      renderTripSection();
+      if (ui.activeSheet === 'tripTemplatesSheet') {
+        renderTripTemplatesSheet();
+      }
+      showToast('已删除模板');
+    }
   }
 
   if ('serviceWorker' in navigator) {

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cc.ccwu.stash.common.dal.daointerface.TripItemDAO">
+
+    <select id="selectByTripId" resultType="cc.ccwu.stash.common.dal.dataobject.TripItemDO">
+        SELECT id, trip_item_id, trip_id, space_id, name, qty, note, target_box_id, origin_box_id, packed_qty, is_skipped, return_status, sort_order, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_trip_item
+        WHERE trip_id = #{tripId} AND is_deleted = 0
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <select id="selectByTripItemId" resultType="cc.ccwu.stash.common.dal.dataobject.TripItemDO">
+        SELECT id, trip_item_id, trip_id, space_id, name, qty, note, target_box_id, origin_box_id, packed_qty, is_skipped, return_status, sort_order, is_deleted, delete_version, gmt_create, gmt_modified
+        FROM stash_trip_item
+        WHERE trip_item_id = #{tripItemId} AND is_deleted = 0
+    </select>
+
+    <insert id="insert" parameterType="cc.ccwu.stash.common.dal.dataobject.TripItemDO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO stash_trip_item (trip_item_id, trip_id, space_id, name, qty, note, target_box_id, origin_box_id, packed_qty, is_skipped, return_status, sort_order, is_deleted, delete_version, gmt_create, gmt_modified)
+        VALUES (#{tripItemId}, #{tripId}, #{spaceId}, #{name}, #{qty}, #{note}, #{targetBoxId}, #{originBoxId}, #{packedQty}, #{isSkipped}, #{returnStatus}, #{sortOrder}, 0, 0, #{gmtCreate}, #{gmtModified})
+    </insert>
+
+    <update id="updateByTripItemIdAndSpace" parameterType="cc.ccwu.stash.common.dal.dataobject.TripItemDO">
+        UPDATE stash_trip_item
+        SET name = #{name},
+            qty = #{qty},
+            note = #{note},
+            target_box_id = #{targetBoxId},
+            origin_box_id = #{originBoxId},
+            packed_qty = #{packedQty},
+            is_skipped = #{isSkipped},
+            return_status = #{returnStatus},
+            sort_order = #{sortOrder},
+            gmt_modified = #{gmtModified}
+        WHERE trip_item_id = #{tripItemId} AND space_id = #{spaceId} AND is_deleted = 0
+    </update>
+
+    <update id="softDeleteBySpaceAndTripItemId">
+        UPDATE stash_trip_item
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND trip_item_id = #{tripItemId} AND is_deleted = 0
+    </update>
+
+    <update id="softDeleteBySpaceAndTripId">
+        UPDATE stash_trip_item
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND trip_id = #{tripId} AND is_deleted = 0
+    </update>
+
+    <update id="softDeleteBySpaceId">
+        UPDATE stash_trip_item
+        SET is_deleted = 1, delete_version = id, gmt_modified = #{gmtModified}
+        WHERE space_id = #{spaceId} AND is_deleted = 0
+    </update>
+
+</mapper>

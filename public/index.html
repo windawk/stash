@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <!-- Auth Gate -->
@@ -106,7 +106,15 @@
         </div>
       </div>
 
-      <div class="search-wrap">
+      <div class="mode-switcher" id="modeSwitcher" role="tablist">
+        <button type="button" class="mode-tab active" id="modeTabStorage" data-app-mode="storage" role="tab" aria-selected="true">📦 收纳</button>
+        <button type="button" class="mode-tab" id="modeTabTrip" data-app-mode="trip" role="tab" aria-selected="false">
+          <span>🧳 出行</span>
+          <span class="mode-trip-badge hidden" id="modeTripBadge"></span>
+        </button>
+      </div>
+
+      <div class="search-wrap" id="searchWrap">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7"/>
           <path d="m20 20-3.5-3.5"/>
@@ -124,6 +132,8 @@
       <section id="searchResultsSection" class="search-results hidden" aria-live="polite"></section>
 
       <section id="browseSection" class="browse-section">
+        <button type="button" class="active-trip-banner hidden" id="activeTripBanner"></button>
+
         <div class="room-tabs-wrap">
           <div class="room-tabs" id="roomTabs" role="tablist"></div>
         </div>
@@ -140,6 +150,8 @@
 
         <div class="box-list" id="boxList"></div>
       </section>
+
+      <section id="tripSection" class="trip-section hidden" aria-live="polite"></section>
     </main>
 
     <!-- Quick Add Item Floating Button -->
@@ -841,6 +853,251 @@
     </div>
   </section>
 
+  <!-- ==================== TRIP MODE SHEETS ==================== -->
+
+  <!-- Trip Templates List Sheet (Accessible while a trip is active) -->
+  <section class="sheet hidden" id="tripTemplatesSheet" role="dialog" aria-modal="true" aria-labelledby="tripTemplatesSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripTemplatesSheetTitle">出行模板</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <div class="entity-list" id="tripTemplatesSheetList"></div>
+      <button type="button" class="add-box-dashed-card" id="openNewTemplateFromSheetBtn">
+        <span aria-hidden="true">＋</span>
+        <span>新建模板</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Trip Template Form Sheet (Create / Edit) -->
+  <section class="sheet sheet-tall hidden" id="tripTemplateFormSheet" role="dialog" aria-modal="true" aria-labelledby="tripTemplateFormTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripTemplateFormTitle">新建出行模板</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="tripTemplateForm" class="form-stack">
+        <input type="hidden" id="tripTemplateFormId" />
+
+        <div class="form-field">
+          <label class="field-label">图标</label>
+          <div class="emoji-picker" id="tripTemplateEmojiPicker"></div>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="tripTemplateNameInput">模板名称</label>
+          <input type="text" id="tripTemplateNameInput" class="field-input" required maxlength="32" placeholder="如：出差、回益阳" />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label">默认随行收纳位</label>
+          <div class="choice-grid" id="tripTemplateBagChoices"></div>
+        </div>
+
+        <div class="form-field">
+          <div class="field-label-row">
+            <label class="field-label">携带清单</label>
+            <span class="move-qty-total" id="tripTemplateItemsCount">0 项</span>
+          </div>
+
+          <div class="trip-draft-add-box">
+            <div class="trip-suggest-wrap">
+              <input type="text" id="tripTplItemNameInput" class="field-input field-input-sm" maxlength="120" placeholder="搜索已有物品或直接输入名称" autocomplete="off" />
+              <div class="trip-suggest-list hidden" id="tripTplSuggestList"></div>
+            </div>
+            <div class="trip-draft-add-row">
+              <div class="qty-control qty-control-sm">
+                <button type="button" class="qty-btn" id="tripTplQtyMinus" aria-label="减少">−</button>
+                <span class="qty-val" id="tripTplQtyVal">1</span>
+                <button type="button" class="qty-btn" id="tripTplQtyPlus" aria-label="增加">＋</button>
+              </div>
+              <input type="text" id="tripTplItemNoteInput" class="field-input field-input-sm" maxlength="200" placeholder="备注（选填）" />
+            </div>
+            <div class="trip-draft-add-row">
+              <select id="tripTplItemTargetBoxSelect" class="field-select field-select-sm"></select>
+              <button type="button" class="btn btn-secondary btn-add-inline-sm" id="tripTplAddItemBtn">＋ 加入</button>
+            </div>
+          </div>
+
+          <div class="trip-draft-list" id="tripTemplateItemsList"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">保存模板</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Start Trip Sheet -->
+  <section class="sheet hidden" id="tripStartSheet" role="dialog" aria-modal="true" aria-labelledby="tripStartTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripStartTitle">开始出行</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="tripStartForm" class="form-stack">
+        <input type="hidden" id="tripStartTemplateId" />
+        <div class="form-field">
+          <label class="field-label">图标</label>
+          <div class="emoji-picker" id="tripStartEmojiPicker"></div>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="tripStartNameInput">出行名称</label>
+          <input type="text" id="tripStartNameInput" class="field-input" required maxlength="32" placeholder="如：出差、回益阳" />
+        </div>
+        <div class="form-field">
+          <label class="field-label">本次随行收纳位</label>
+          <div class="choice-grid" id="tripStartBagChoices"></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="tripStartSubmitBtn">开始收拾</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Edit Active Trip Sheet -->
+  <section class="sheet hidden" id="tripEditSheet" role="dialog" aria-modal="true" aria-labelledby="tripEditTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripEditTitle">出行设置</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <form id="tripEditForm" class="form-stack">
+        <div class="form-field">
+          <label class="field-label" for="tripEditNameInput">出行名称</label>
+          <input type="text" id="tripEditNameInput" class="field-input" required maxlength="32" />
+        </div>
+        <div class="form-field">
+          <label class="field-label">随行收纳位</label>
+          <div class="choice-grid" id="tripEditBagChoices"></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">保存</button>
+      </form>
+      <div class="danger-zone">
+        <button type="button" class="btn btn-danger-ghost btn-block" id="deleteActiveTripBtn">取消本次出行</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Add Ad-hoc Item to Active Trip -->
+  <section class="sheet hidden" id="tripAddItemSheet" role="dialog" aria-modal="true" aria-labelledby="tripAddItemTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripAddItemTitle">临时添加物品</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="tripAddItemForm" class="form-stack">
+        <div class="form-field">
+          <label class="field-label" for="tripAddNameInput">物品名称</label>
+          <div class="trip-suggest-wrap">
+            <input type="text" id="tripAddNameInput" class="field-input" required maxlength="120" placeholder="搜索已有物品或直接输入" autocomplete="off" />
+            <div class="trip-suggest-list hidden" id="tripAddSuggestList"></div>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label class="field-label">数量</label>
+            <div class="qty-control">
+              <button type="button" class="qty-btn" id="tripAddQtyMinus" aria-label="减少">−</button>
+              <span class="qty-val" id="tripAddQtyVal">1</span>
+              <button type="button" class="qty-btn" id="tripAddQtyPlus" aria-label="增加">＋</button>
+            </div>
+          </div>
+          <div class="form-field form-field-grow">
+            <label class="field-label" for="tripAddNoteInput">备注</label>
+            <input type="text" id="tripAddNoteInput" class="field-input" placeholder="选填" maxlength="200" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="tripAddTargetBoxSelect">放入随行收纳位</label>
+          <select id="tripAddTargetBoxSelect" class="field-select"></select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">添加到清单</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Pack Item Source / Target Bag Picker Sheet (Only opened when ambiguous) -->
+  <section class="sheet hidden" id="tripPackPickerSheet" role="dialog" aria-modal="true" aria-labelledby="tripPackPickerTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripPackPickerTitle">装入随行包</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="tripPackPickerForm" class="form-stack">
+        <input type="hidden" id="tripPackItemId" />
+        <div class="move-item-summary">
+          <div class="move-item-name" id="tripPackItemName"></div>
+          <div class="move-item-from" id="tripPackItemSub"></div>
+        </div>
+        <div class="form-field hidden" id="tripPackSourceField">
+          <label class="field-label" for="tripPackSourceSelect">来源位置</label>
+          <select id="tripPackSourceSelect" class="field-select"></select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="tripPackTargetSelect">放入随行收纳位</label>
+          <select id="tripPackTargetSelect" class="field-select"></select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">确认装入</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Complete Trip & One-Tap Restore to Origin Sheet -->
+  <section class="sheet hidden" id="tripCompleteSheet" role="dialog" aria-modal="true" aria-labelledby="tripCompleteTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="tripCompleteTitle">结束出行</h2>
+      <button type="button" class="icon-btn icon-btn-sm" data-close-sheet aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="sheet-body form-stack">
+      <div class="trip-restore-section hidden" id="tripRestoreSection">
+        <div class="field-label-row">
+          <span class="field-label">归回原收纳位</span>
+          <button type="button" class="mini-link-btn" id="tripRestoreToggleAllBtn">全不选</button>
+        </div>
+        <div class="trip-restore-list" id="tripRestoreList"></div>
+      </div>
+      <div class="trip-complete-actions">
+        <button type="button" class="btn btn-primary btn-block" id="confirmCompleteTripBtn">结束出行</button>
+        <button type="button" class="btn btn-secondary btn-block hidden" id="completeWithoutRestoreBtn">不归位，直接结束</button>
+      </div>
+    </div>
+  </section>
+
   <!-- Custom In-App Confirm Modal (Replaces native window.confirm to prevent mobile WebView popup blocks) -->
   <div class="confirm-backdrop hidden" id="confirmBackdrop"></div>
   <div class="confirm-modal hidden" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmMessage">
@@ -858,6 +1115,6 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
