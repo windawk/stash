@@ -111,6 +111,9 @@
     tripTplBagIds: [],
     tripTplItems: [],
     tripTplDraftQty: 1,
+    tripTplDraftTargetBoxId: '',
+    tripTplShowAllBoxes: false,
+    tripTplEditingIdx: -1,
     tripStartEmoji: '🧳',
     tripStartBagIds: [],
     tripEditBagIds: [],
@@ -3738,15 +3741,23 @@
       .join('');
   }
 
-  function renderTripBagChips(containerId, selectedIds) {
+  function renderTripBagChips(containerId, selectedIds, { compact = false, showAll = true } = {}) {
     const boxes = getSortedBoxesForTripPicker();
     const selSet = new Set(selectedIds);
     const el = $(containerId);
     if (!boxes.length) {
       el.innerHTML = `<div class="detail-empty">请先在收纳里新建书包或行李箱</div>`;
-      return;
+      return { hiddenCount: 0 };
     }
-    el.innerHTML = boxes
+    const isCarryType = (b) => {
+      const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
+      return t === 'backpack' || t === 'suitcase';
+    };
+    const carryOrSelected = boxes.filter((b) => isCarryType(b) || selSet.has(b.id));
+    const useCompact = compact && !showAll && carryOrSelected.length > 0 && carryOrSelected.length < boxes.length;
+    const visibleBoxes = useCompact ? carryOrSelected : boxes;
+
+    el.innerHTML = visibleBoxes
       .map((b) => {
         const active = selSet.has(b.id);
         return `
@@ -3756,6 +3767,7 @@
         `;
       })
       .join('');
+    return { hiddenCount: boxes.length - visibleBoxes.length };
   }
 
   function openTripTemplateForm(templateId = null) {
@@ -3789,6 +3801,9 @@
     }
 
     ui.tripTplDraftQty = 1;
+    ui.tripTplDraftTargetBoxId = ui.tripTplBagIds.length === 1 ? ui.tripTplBagIds[0] : '';
+    ui.tripTplShowAllBoxes = false;
+    ui.tripTplEditingIdx = -1;
     $('tripTplItemNameInput').value = '';
     $('tripTplItemNoteInput').value = '';
     $('tripTplQtyVal').textContent = '1';
@@ -3798,24 +3813,79 @@
     openSheet('tripTemplateFormSheet');
   }
 
+  function commitInlineTemplateItemEdit() {
+    const idx = ui.tripTplEditingIdx;
+    if (idx < 0 || idx >= ui.tripTplItems.length) {
+      ui.tripTplEditingIdx = -1;
+      return;
+    }
+    const card = $('tripTemplateItemsList').querySelector(`[data-tpl-edit-card="${idx}"]`);
+    if (!card) {
+      ui.tripTplEditingIdx = -1;
+      return;
+    }
+    const nameInput = card.querySelector('.trip-draft-edit-name');
+    const noteInput = card.querySelector('.trip-draft-edit-note');
+    const cleanName = nameInput ? nameInput.value.trim() : '';
+    if (cleanName) {
+      ui.tripTplItems[idx].name = cleanName.slice(0, 120);
+    }
+    if (noteInput) {
+      ui.tripTplItems[idx].note = noteInput.value.trim().slice(0, 200);
+    }
+    ui.tripTplEditingIdx = -1;
+  }
+
   function renderTripTemplateFormUi() {
     $('tripTemplateEmojiPicker').innerHTML = TRIP_EMOJIS
       .map((em) => `<button type="button" class="emoji-chip ${ui.tripTplEmoji === em ? 'active' : ''}" data-pick-tpl-emoji="${em}">${em}</button>`)
       .join('');
-    renderTripBagChips('tripTemplateBagChoices', ui.tripTplBagIds);
 
-    const targetSelect = $('tripTplItemTargetBoxSelect');
+    const { hiddenCount } = renderTripBagChips('tripTemplateBagChoices', ui.tripTplBagIds, {
+      compact: true,
+      showAll: ui.tripTplShowAllBoxes
+    });
+    const toggleAllBtn = $('tripTplToggleAllBoxesBtn');
+    const hasNonCarry = state.boxes.some((b) => {
+      const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
+      return t !== 'backpack' && t !== 'suitcase' && !ui.tripTplBagIds.includes(b.id);
+    });
+    toggleAllBtn.classList.toggle('hidden', !hasNonCarry && !ui.tripTplShowAllBoxes);
+    toggleAllBtn.textContent = ui.tripTplShowAllBoxes ? '仅看随行包' : `全部收纳位 (+${hiddenCount})`;
+
+    // Sync targetBoxId selection with selected carry bags
+    const selectedBagSet = new Set(ui.tripTplBagIds);
     const selectedBags = ui.tripTplBagIds
       .map((id) => state.boxes.find((b) => b.id === id))
       .filter(Boolean);
-    const prevVal = targetSelect.value;
-    targetSelect.innerHTML =
-      `<option value="">任意随行收纳位</option>` +
-      selectedBags
-        .map((b) => `<option value="${escapeHtml(b.id)}">${escapeHtml(formatBoxSelectLabel(b))}</option>`)
-        .join('');
-    if (prevVal && selectedBags.some((b) => b.id === prevVal)) {
-      targetSelect.value = prevVal;
+
+    for (const it of ui.tripTplItems) {
+      if (it.targetBoxId && !selectedBagSet.has(it.targetBoxId)) {
+        it.targetBoxId = selectedBags.length === 1 ? selectedBags[0].id : '';
+      }
+    }
+
+    if (selectedBags.length === 1) {
+      ui.tripTplDraftTargetBoxId = selectedBags[0].id;
+    } else if (selectedBags.length === 0 || (ui.tripTplDraftTargetBoxId && !selectedBagSet.has(ui.tripTplDraftTargetBoxId))) {
+      ui.tripTplDraftTargetBoxId = '';
+    }
+
+    const pillsEl = $('tripTplTargetBagPills');
+    if (selectedBags.length >= 2) {
+      pillsEl.classList.remove('hidden');
+      pillsEl.innerHTML =
+        `<button type="button" class="trip-tpl-bag-pill ${!ui.tripTplDraftTargetBoxId ? 'active' : ''}" data-pick-tpl-draft-bag="">不限</button>` +
+        selectedBags
+          .map((b) => {
+            const type = getContainerTypeById(b.containerType);
+            const active = ui.tripTplDraftTargetBoxId === b.id;
+            return `<button type="button" class="trip-tpl-bag-pill ${active ? 'active' : ''}" data-pick-tpl-draft-bag="${escapeHtml(b.id)}">${escapeHtml(type.emoji)} #${escapeHtml(b.code)} ${escapeHtml(type.label)}</button>`;
+          })
+          .join('');
+    } else {
+      pillsEl.classList.add('hidden');
+      pillsEl.innerHTML = '';
     }
 
     $('tripTemplateItemsCount').textContent = `${ui.tripTplItems.length} 项`;
@@ -3824,18 +3894,66 @@
       listEl.innerHTML = `<div class="detail-empty">暂未添加物品</div>`;
       return;
     }
+
+    const multiBag = selectedBags.length >= 2;
     listEl.innerHTML = ui.tripTplItems
       .map((it, idx) => {
-        const subParts = [];
-        if (it.note) subParts.push(it.note);
-        if (it.targetBoxId) subParts.push(`→ ${formatBoxShortLabel(it.targetBoxId)}`);
+        if (ui.tripTplEditingIdx === idx) {
+          const bagChipsHtml = multiBag
+            ? `<div class="trip-tpl-bag-pills">
+                 <button type="button" class="trip-tpl-bag-pill ${!it.targetBoxId ? 'active' : ''}" data-edit-tpl-item-bag="${idx}" data-bag-id="">不限</button>
+                 ${selectedBags
+                   .map((b) => {
+                     const type = getContainerTypeById(b.containerType);
+                     const active = it.targetBoxId === b.id;
+                     return `<button type="button" class="trip-tpl-bag-pill ${active ? 'active' : ''}" data-edit-tpl-item-bag="${idx}" data-bag-id="${escapeHtml(b.id)}">${escapeHtml(type.emoji)} #${escapeHtml(b.code)} ${escapeHtml(type.label)}</button>`;
+                   })
+                   .join('')}
+               </div>`
+            : '';
+          return `
+            <div class="trip-draft-edit-card" data-tpl-edit-card="${idx}">
+              <input type="text" class="field-input field-input-sm trip-draft-edit-name" value="${escapeHtml(it.name)}" maxlength="120" placeholder="物品名称" />
+              <div class="trip-draft-add-row">
+                <div class="qty-control qty-control-sm">
+                  <button type="button" class="qty-btn" data-tpl-item-qty-delta="${idx}" data-delta="-1" aria-label="减少">−</button>
+                  <span class="qty-val">${it.qty}</span>
+                  <button type="button" class="qty-btn" data-tpl-item-qty-delta="${idx}" data-delta="1" aria-label="增加">＋</button>
+                </div>
+                <input type="text" class="field-input field-input-sm trip-draft-edit-note" value="${escapeHtml(it.note || '')}" maxlength="200" placeholder="备注（选填）" />
+              </div>
+              ${bagChipsHtml}
+              <div class="trip-draft-edit-footer">
+                <button type="button" class="mini-pill-btn mini-pill-danger" data-remove-tpl-item="${idx}">删除</button>
+                <button type="button" class="mini-pill-btn" data-done-edit-tpl-item="${idx}">完成</button>
+              </div>
+            </div>
+          `;
+        }
+
+        const bagLabel = it.targetBoxId ? formatBoxShortLabel(it.targetBoxId) : '任意包';
         return `
           <div class="trip-draft-row">
-            <div class="trip-draft-info">
-              <span class="trip-draft-name">${escapeHtml(it.name)} ×${it.qty}</span>
-              ${subParts.length ? `<span class="trip-draft-sub">${escapeHtml(subParts.join(' · '))}</span>` : ''}
+            <div class="trip-draft-row-main">
+              <button type="button" class="trip-draft-info" data-open-edit-tpl-item="${idx}" style="text-align:left">
+                <span class="trip-draft-name">${escapeHtml(it.name)}</span>
+                ${it.note ? `<span class="trip-draft-sub">${escapeHtml(it.note)}</span>` : ''}
+              </button>
+              ${
+                multiBag
+                  ? `<button type="button" class="trip-draft-bag-tag ${it.targetBoxId ? '' : 'is-any'}" data-cycle-tpl-item-bag="${idx}">→ ${escapeHtml(bagLabel)}</button>`
+                  : ''
+              }
             </div>
-            <button type="button" class="row-icon-btn row-icon-btn-danger" data-remove-tpl-item="${idx}" aria-label="移除">${DELETE_ICON_SVG}</button>
+            <div class="trip-draft-row-right">
+              <div class="trip-draft-mini-qty">
+                <button type="button" class="trip-draft-mini-qty-btn" data-tpl-item-qty-delta="${idx}" data-delta="-1" aria-label="减少">−</button>
+                <span class="trip-draft-mini-qty-val">${it.qty}</span>
+                <button type="button" class="trip-draft-mini-qty-btn" data-tpl-item-qty-delta="${idx}" data-delta="1" aria-label="增加">＋</button>
+              </div>
+              <button type="button" class="row-icon-btn" data-open-edit-tpl-item="${idx}" aria-label="编辑">${EDIT_ICON_SVG}</button>
+              <button type="button" class="row-icon-btn row-icon-btn-danger" data-remove-tpl-item="${idx}" aria-label="移除">${DELETE_ICON_SVG}</button>
+            </div>
           </div>
         `;
       })
@@ -4273,15 +4391,28 @@
       renderTripTemplateFormUi();
     });
 
+    $('tripTplToggleAllBoxesBtn').addEventListener('click', () => {
+      ui.tripTplShowAllBoxes = !ui.tripTplShowAllBoxes;
+      renderTripTemplateFormUi();
+    });
+
     $('tripTemplateBagChoices').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-toggle-trip-bag]');
       if (!btn) return;
+      commitInlineTemplateItemEdit();
       const id = btn.dataset.toggleTripBag;
       if (ui.tripTplBagIds.includes(id)) {
         ui.tripTplBagIds = ui.tripTplBagIds.filter((x) => x !== id);
       } else {
         ui.tripTplBagIds.push(id);
       }
+      renderTripTemplateFormUi();
+    });
+
+    $('tripTplTargetBagPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-tpl-draft-bag]');
+      if (!btn) return;
+      ui.tripTplDraftTargetBoxId = btn.dataset.pickTplDraftBag || '';
       renderTripTemplateFormUi();
     });
 
@@ -4308,12 +4439,15 @@
       $('tripTplSuggestList').classList.add('hidden');
     });
 
-    $('tripTplAddItemBtn').addEventListener('click', () => {
+    const addDraftTemplateItem = () => {
       const rawName = $('tripTplItemNameInput').value.trim();
       if (!rawName) return;
+      commitInlineTemplateItemEdit();
       const parsed = parseBulkItems(rawName, ui.tripTplDraftQty);
       const note = $('tripTplItemNoteInput').value.trim();
-      const targetBoxId = $('tripTplItemTargetBoxSelect').value || '';
+      const targetBoxId = ui.tripTplBagIds.length === 1
+        ? ui.tripTplBagIds[0]
+        : (ui.tripTplDraftTargetBoxId || '');
       for (const p of parsed) {
         ui.tripTplItems.push({
           id: uid('tpi'),
@@ -4330,20 +4464,115 @@
       $('tripTplSuggestList').classList.add('hidden');
       renderTripTemplateFormUi();
       $('tripTplItemNameInput').focus();
+    };
+
+    $('tripTplAddItemBtn').addEventListener('click', addDraftTemplateItem);
+    ['tripTplItemNameInput', 'tripTplItemNoteInput'].forEach((inputId) => {
+      $(inputId).addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addDraftTemplateItem();
+        }
+      });
     });
 
     $('tripTemplateItemsList').addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-remove-tpl-item]');
-      if (!btn) return;
-      const idx = Number(btn.dataset.removeTplItem);
-      if (!Number.isNaN(idx)) {
-        ui.tripTplItems.splice(idx, 1);
+      const qtyBtn = e.target.closest('[data-tpl-item-qty-delta]');
+      if (qtyBtn) {
+        const idx = Number(qtyBtn.dataset.tplItemQtyDelta);
+        const delta = Number(qtyBtn.dataset.delta);
+        if (!Number.isNaN(idx) && ui.tripTplItems[idx]) {
+          // Preserve in-progress text inputs if currently editing this row
+          if (ui.tripTplEditingIdx === idx) {
+            const card = $('tripTemplateItemsList').querySelector(`[data-tpl-edit-card="${idx}"]`);
+            if (card) {
+              const nameInput = card.querySelector('.trip-draft-edit-name');
+              const noteInput = card.querySelector('.trip-draft-edit-note');
+              if (nameInput && nameInput.value.trim()) ui.tripTplItems[idx].name = nameInput.value.trim().slice(0, 120);
+              if (noteInput) ui.tripTplItems[idx].note = noteInput.value.trim().slice(0, 200);
+            }
+          }
+          ui.tripTplItems[idx].qty = Math.max(1, Math.min(9999, (ui.tripTplItems[idx].qty || 1) + delta));
+          renderTripTemplateFormUi();
+        }
+        return;
+      }
+
+      const editBagBtn = e.target.closest('[data-edit-tpl-item-bag]');
+      if (editBagBtn) {
+        const idx = Number(editBagBtn.dataset.editTplItemBag);
+        if (!Number.isNaN(idx) && ui.tripTplItems[idx]) {
+          const card = $('tripTemplateItemsList').querySelector(`[data-tpl-edit-card="${idx}"]`);
+          if (card) {
+            const nameInput = card.querySelector('.trip-draft-edit-name');
+            const noteInput = card.querySelector('.trip-draft-edit-note');
+            if (nameInput && nameInput.value.trim()) ui.tripTplItems[idx].name = nameInput.value.trim().slice(0, 120);
+            if (noteInput) ui.tripTplItems[idx].note = noteInput.value.trim().slice(0, 200);
+          }
+          ui.tripTplItems[idx].targetBoxId = editBagBtn.dataset.bagId || '';
+          renderTripTemplateFormUi();
+        }
+        return;
+      }
+
+      const cycleBagBtn = e.target.closest('[data-cycle-tpl-item-bag]');
+      if (cycleBagBtn) {
+        const idx = Number(cycleBagBtn.dataset.cycleTplItemBag);
+        if (!Number.isNaN(idx) && ui.tripTplItems[idx] && ui.tripTplBagIds.length >= 2) {
+          const cycle = ['', ...ui.tripTplBagIds];
+          const curPos = cycle.indexOf(ui.tripTplItems[idx].targetBoxId || '');
+          ui.tripTplItems[idx].targetBoxId = cycle[(curPos + 1) % cycle.length];
+          renderTripTemplateFormUi();
+        }
+        return;
+      }
+
+      const openEditBtn = e.target.closest('[data-open-edit-tpl-item]');
+      if (openEditBtn) {
+        const idx = Number(openEditBtn.dataset.openEditTplItem);
+        if (!Number.isNaN(idx) && ui.tripTplItems[idx]) {
+          commitInlineTemplateItemEdit();
+          ui.tripTplEditingIdx = idx;
+          renderTripTemplateFormUi();
+          const nameEl = $('tripTemplateItemsList').querySelector(`[data-tpl-edit-card="${idx}"] .trip-draft-edit-name`);
+          if (nameEl) nameEl.focus();
+        }
+        return;
+      }
+
+      const doneBtn = e.target.closest('[data-done-edit-tpl-item]');
+      if (doneBtn) {
+        commitInlineTemplateItemEdit();
+        renderTripTemplateFormUi();
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-remove-tpl-item]');
+      if (delBtn) {
+        const idx = Number(delBtn.dataset.removeTplItem);
+        if (!Number.isNaN(idx)) {
+          if (ui.tripTplEditingIdx === idx) {
+            ui.tripTplEditingIdx = -1;
+          } else if (ui.tripTplEditingIdx > idx) {
+            ui.tripTplEditingIdx -= 1;
+          }
+          ui.tripTplItems.splice(idx, 1);
+          renderTripTemplateFormUi();
+        }
+      }
+    });
+
+    $('tripTemplateItemsList').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.closest('.trip-draft-edit-card')) {
+        e.preventDefault();
+        commitInlineTemplateItemEdit();
         renderTripTemplateFormUi();
       }
     });
 
     $('tripTemplateForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      commitInlineTemplateItemEdit();
       const name = $('tripTemplateNameInput').value.trim();
       if (!name) return;
 
@@ -4352,7 +4581,9 @@
       if (pendingName) {
         const parsed = parseBulkItems(pendingName, ui.tripTplDraftQty);
         const note = $('tripTplItemNoteInput').value.trim();
-        const targetBoxId = $('tripTplItemTargetBoxSelect').value || '';
+        const targetBoxId = ui.tripTplBagIds.length === 1
+          ? ui.tripTplBagIds[0]
+          : (ui.tripTplDraftTargetBoxId || '');
         for (const p of parsed) {
           ui.tripTplItems.push({ id: uid('tpi'), name: p.name, qty: p.qty, note, targetBoxId });
         }

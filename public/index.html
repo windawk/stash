@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="apple-touch-icon" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=14" />
 </head>
 <body>
   <!-- Auth Gate -->
@@ -901,7 +901,10 @@
         </div>
 
         <div class="form-field">
-          <label class="field-label">默认随行收纳位</label>
+          <div class="field-label-row">
+            <label class="field-label">随行收纳位</label>
+            <button type="button" class="mini-link-btn hidden" id="tripTplToggleAllBoxesBtn">全部收纳位</button>
+          </div>
           <div class="choice-grid" id="tripTemplateBagChoices"></div>
         </div>
 
@@ -912,6 +915,7 @@
           </div>
 
           <div class="trip-draft-add-box">
+            <div class="trip-tpl-bag-pills hidden" id="tripTplTargetBagPills"></div>
             <div class="trip-suggest-wrap">
               <input type="text" id="tripTplItemNameInput" class="field-input field-input-sm" maxlength="120" placeholder="搜索已有物品或直接输入名称" autocomplete="off" />
               <div class="trip-suggest-list hidden" id="tripTplSuggestList"></div>
@@ -923,9 +927,6 @@
                 <button type="button" class="qty-btn" id="tripTplQtyPlus" aria-label="增加">＋</button>
               </div>
               <input type="text" id="tripTplItemNoteInput" class="field-input field-input-sm" maxlength="200" placeholder="备注（选填）" />
-            </div>
-            <div class="trip-draft-add-row">
-              <select id="tripTplItemTargetBoxSelect" class="field-select field-select-sm"></select>
               <button type="button" class="btn btn-secondary btn-add-inline-sm" id="tripTplAddItemBtn">＋ 加入</button>
             </div>
           </div>
@@ -1115,6 +1116,6 @@
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
