@@ -782,6 +782,11 @@
   function renderBrowseOrSearch() {
     const q = ui.searchQuery.trim();
     $('searchClearBtn').classList.toggle('hidden', !q);
+    if (ui.appMode === 'trip') {
+      $('browseSection').classList.add('hidden');
+      $('searchResultsSection').classList.add('hidden');
+      return;
+    }
     if (q) {
       $('browseSection').classList.add('hidden');
       $('searchResultsSection').classList.remove('hidden');
@@ -3177,6 +3182,7 @@
     } else {
       renderBrowseOrSearch();
     }
+    window.scrollTo(0, 0);
   }
 
   async function loadTripWorkspace() {
