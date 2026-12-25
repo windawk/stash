@@ -3946,3 +3946,8 @@ mark.hl {
   justify-content: flex-end;
   gap: 8px;
 }
+
+.box-code-badge-carry {
+  background: var(--green-soft);
+  color: var(--green);
+}

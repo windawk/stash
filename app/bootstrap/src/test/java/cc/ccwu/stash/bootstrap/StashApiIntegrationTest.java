@@ -197,15 +197,23 @@ class StashApiIntegrationTest {
         MvcResult spaceGet = mockMvc.perform(get("/api/spaces/" + spaceCode)
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.boxes.length()").value(1))
-                .andExpect(jsonPath("$.boxes[0].roomId").value("room_free"))
-                .andExpect(jsonPath("$.boxes[0].code").value("01"))
-                .andExpect(jsonPath("$.boxes[0].containerType").value("ctype_drybox"))
-                .andExpect(jsonPath("$.boxes[0].note").value("书桌下方右侧"))
-                .andExpect(jsonPath("$.boxes[0].photoUrl").value(uploadedPhotoUrl))
+                .andExpect(jsonPath("$.boxes.length()").value(2))
+                .andExpect(jsonPath("$.boxes[?(@.containerType == 'carry')].code").value(org.hamcrest.Matchers.hasItem("随身")))
+                .andExpect(jsonPath("$.boxes[?(@.id == 'box_01')].roomId").value(org.hamcrest.Matchers.hasItem("room_free")))
+                .andExpect(jsonPath("$.boxes[?(@.id == 'box_01')].code").value(org.hamcrest.Matchers.hasItem("01")))
+                .andExpect(jsonPath("$.boxes[?(@.id == 'box_01')].containerType").value(org.hamcrest.Matchers.hasItem("ctype_drybox")))
+                .andExpect(jsonPath("$.boxes[?(@.id == 'box_01')].note").value(org.hamcrest.Matchers.hasItem("书桌下方右侧")))
+                .andExpect(jsonPath("$.boxes[?(@.id == 'box_01')].photoUrl").value(org.hamcrest.Matchers.hasItem(uploadedPhotoUrl)))
                 .andExpect(jsonPath("$.containerTypes[?(@.id == 'ctype_drybox')].label").value(org.hamcrest.Matchers.hasItem("防潮箱")))
                 .andExpect(jsonPath("$.items.length()").value(2))
                 .andReturn();
+
+        // Built-in carry box cannot be deleted
+        String carryBoxId = "box_carry_" + objectMapper.readTree(spaceGet.getResponse().getContentAsString())
+                .get("space").get("id").asText();
+        mockMvc.perform(delete("/api/spaces/" + spaceCode + "/boxes/" + carryBoxId)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isBadRequest());
 
         long currentVersion = objectMapper.readTree(spaceGet.getResponse().getContentAsString())
                 .get("space").get("version").asLong();

@@ -3,6 +3,10 @@ package cc.ccwu.stash.core.model;
 import java.util.List;
 
 public class BoxModel {
+    public static final String CARRY_CONTAINER_TYPE = "carry";
+    public static final String CARRY_BOX_CODE = "随身";
+    public static final String CARRY_BOX_ID_PREFIX = "box_carry_";
+
     private String id;
     private String spaceId;
     private String code;
@@ -15,6 +19,15 @@ public class BoxModel {
     private String photoUrl;
     private long createdAt;
     private long updatedAt;
+
+    public static String carryBoxIdForSpace(String spaceId) {
+        return CARRY_BOX_ID_PREFIX + spaceId;
+    }
+
+    public boolean isCarryBox() {
+        return CARRY_CONTAINER_TYPE.equals(containerType)
+                || (id != null && id.startsWith(CARRY_BOX_ID_PREFIX));
+    }
 
     public String getId() {
         return id;

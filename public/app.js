@@ -5,6 +5,7 @@
   const AUTH_USER_KEY = 'stash_auth_user_v1';
   const LAST_SPACE_CODE_KEY = 'stash_last_space_code_v2';
   const FREE_ROOM_ID = 'room_free';
+  const CARRY_CONTAINER_TYPE = 'carry';
 
   const DEFAULT_ROOMS = [
     { id: FREE_ROOM_ID, name: '自由区域', emoji: '🧭' },
@@ -424,7 +425,14 @@
     return state.rooms.find((r) => r.id === roomId) || state.rooms[0] || DEFAULT_ROOMS[0];
   }
 
+  function isCarryBox(box) {
+    return Boolean(box && (box.containerType === CARRY_CONTAINER_TYPE || String(box.id || '').startsWith('box_carry_')));
+  }
+
   function getContainerTypeById(typeId) {
+    if (typeId === CARRY_CONTAINER_TYPE) {
+      return { id: CARRY_CONTAINER_TYPE, label: '随身', emoji: '👤' };
+    }
     const mapped = LEGACY_TYPE_MAP[typeId] || typeId || 'box';
     return (
       state.containerTypes.find((t) => t.id === mapped) ||
@@ -434,14 +442,33 @@
     );
   }
 
+  function formatBoxCodeBadge(box) {
+    return isCarryBox(box) ? '随身' : `#${box.code}`;
+  }
+
   function formatBoxTypeWithNote(box) {
     const type = getContainerTypeById(box.containerType);
     const note = String(box.note || '').trim();
+    if (isCarryBox(box)) {
+      return note ? `随身携带（${note}）` : '随身携带';
+    }
     return note ? `${type.label}（${note}）` : type.label;
   }
 
   function formatBoxSelectLabel(box) {
+    if (isCarryBox(box)) {
+      const note = String(box.note || '').trim();
+      return note ? `👤 随身（${note}）` : '👤 随身';
+    }
     return `#${box.code} ${formatBoxTypeWithNote(box)}`;
+  }
+
+  function formatBoxPillLabel(box) {
+    if (isCarryBox(box)) {
+      return '👤 随身';
+    }
+    const type = getContainerTypeById(box.containerType);
+    return `${type.emoji} #${box.code} ${type.label}`;
   }
 
   function parseBulkItems(rawText, defaultQty = 1) {
@@ -477,6 +504,9 @@
   }
 
   function compareBoxCodes(a, b) {
+    const aCarry = isCarryBox(a);
+    const bCarry = isCarryBox(b);
+    if (aCarry !== bCarry) return aCarry ? -1 : 1;
     return String(a.code || '').localeCompare(String(b.code || ''), 'zh-CN', { numeric: true });
   }
 
@@ -830,15 +860,16 @@
           .join('、');
         const moreText = boxItems.length > 5 ? ` 等 ${boxItems.length} 项` : '';
 
+        const isCarry = isCarryBox(box);
         return `
           <article class="box-card" data-open-box="${escapeHtml(box.id)}" tabindex="0" role="button">
             <div class="box-card-top">
               <div class="box-card-head">
-                <span class="box-code-badge">#${escapeHtml(box.code)}</span>
+                <span class="box-code-badge ${isCarry ? 'box-code-badge-carry' : ''}">${escapeHtml(formatBoxCodeBadge(box))}</span>
                 ${box.photoUrl ? `<img class="card-thumb" src="${escapeHtml(resolvePhotoSrc(box.photoUrl))}" alt="" loading="lazy" />` : ''}
                 <div class="box-card-title-wrap">
                   <div class="box-card-title">
-                    <span>${escapeHtml(type.emoji)} ${escapeHtml(type.label)}</span>${
+                    <span>${escapeHtml(type.emoji)} ${escapeHtml(isCarry ? '随身携带' : type.label)}</span>${
                       note ? `<span class="box-card-note-paren">（${escapeHtml(note)}）</span>` : ''
                     }
                   </div>
@@ -849,7 +880,7 @@
                     ? ''
                     : `<div class="card-action-group">
                          <button type="button" class="row-icon-btn" data-edit-box="${escapeHtml(box.id)}" aria-label="编辑">${EDIT_ICON_SVG}</button>
-                         <button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-box="${escapeHtml(box.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>
+                         ${isCarry ? '' : `<button type="button" class="row-icon-btn row-icon-btn-danger" data-delete-box="${escapeHtml(box.id)}" aria-label="删除">${DELETE_ICON_SVG}</button>`}
                        </div>`
                 }
               </div>
@@ -931,8 +962,8 @@
               }
             </div>
             <div class="search-hit-location-row">
-              <span class="search-hit-box-code">#${highlightText(box.code, rawQuery)}</span>
-              <span>${escapeHtml(type.emoji)} ${highlightText(type.label, rawQuery)}</span>
+              <span class="search-hit-box-code">${isCarryBox(box) ? highlightText('随身', rawQuery) : `#${highlightText(box.code, rawQuery)}`}</span>
+              <span>${escapeHtml(type.emoji)} ${highlightText(isCarryBox(box) ? '随身携带' : type.label, rawQuery)}</span>
               ${note ? `<span class="search-hit-box-note">（${highlightText(note, rawQuery)}）</span>` : ''}
             </div>
             <div class="search-hit-item-row">
@@ -1258,7 +1289,9 @@
     const type = getContainerTypeById(box.containerType);
     const items = state.items.filter((i) => i.boxId === box.id);
 
-    $('detailBoxCode').textContent = `#${box.code}`;
+    const isCarry = isCarryBox(box);
+    $('detailBoxCode').textContent = formatBoxCodeBadge(box);
+    $('detailBoxCode').classList.toggle('box-code-badge-carry', isCarry);
     $('detailBoxTitle').textContent = `${type.emoji} ${formatBoxTypeWithNote(box)}`;
     $('detailBoxSub').textContent = `${room.emoji} ${room.name}`;
     $('detailItemsCount').textContent = `物品 (${items.length})`;
@@ -1307,10 +1340,14 @@
   function openBoxForm(boxId = null) {
     if (cloud.readOnly) return;
     const editing = boxId ? state.boxes.find((b) => b.id === boxId) : null;
+    const isCarry = Boolean(editing && isCarryBox(editing));
     $('boxFormId').value = editing ? editing.id : '';
-    $('boxFormTitle').textContent = editing ? '编辑收纳位' : '新建收纳位';
+    $('boxFormTitle').textContent = isCarry ? '编辑随身收纳位' : (editing ? '编辑收纳位' : '新建收纳位');
     ui.formAutoCode = editing ? editing.code : nextAutoBoxCode();
-    $('boxFormCodeBadge').textContent = `#${ui.formAutoCode}`;
+    $('boxFormCodeBadge').textContent = isCarry ? '随身' : `#${ui.formAutoCode}`;
+    $('boxFormCodeBadge').classList.toggle('box-code-badge-carry', isCarry);
+    $('boxContainerTypeField').classList.toggle('hidden', isCarry);
+    $('boxRoomField').classList.toggle('hidden', isCarry);
     $('boxNoteInput').value = editing ? (editing.note || '') : '';
     $('boxInitialItemsInput').value = '';
     $('boxInitialItemsField').classList.toggle('hidden', Boolean(editing));
@@ -1410,8 +1447,8 @@
 
     $('itemViewRoomBadge').textContent = `${room.emoji} ${room.name}`;
     $('itemViewBoxLine').innerHTML = box
-      ? `<span class="search-hit-box-code">#${escapeHtml(box.code)}</span>
-         <span>${escapeHtml(type.emoji)} ${escapeHtml(type.label)}</span>
+      ? `<span class="search-hit-box-code">${escapeHtml(formatBoxCodeBadge(box))}</span>
+         <span>${escapeHtml(type.emoji)} ${escapeHtml(isCarryBox(box) ? '随身携带' : type.label)}</span>
          ${boxNote ? `<span class="search-hit-box-note">（${escapeHtml(boxNote)}）</span>` : ''}`
       : '未知位置';
 
@@ -2559,8 +2596,13 @@
         targetBox = state.boxes.find((b) => b.id === editId);
         if (!targetBox) return;
         targetBox.name = '';
-        targetBox.containerType = ui.formSelectedType;
-        targetBox.roomId = ui.formSelectedRoom;
+        if (isCarryBox(targetBox)) {
+          targetBox.containerType = CARRY_CONTAINER_TYPE;
+          targetBox.roomId = FREE_ROOM_ID;
+        } else {
+          targetBox.containerType = ui.formSelectedType;
+          targetBox.roomId = ui.formSelectedRoom;
+        }
         targetBox.status = 'active';
         targetBox.tags = [];
         targetBox.note = note;
@@ -3231,12 +3273,12 @@
   }
 
   function getSortedBoxesForTripPicker() {
-    const priority = { backpack: 0, suitcase: 1 };
+    const priority = { carry: 0, backpack: 1, suitcase: 2 };
     return [...state.boxes].sort((a, b) => {
-      const ta = LEGACY_TYPE_MAP[a.containerType] || a.containerType || 'box';
-      const tb = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
-      const pa = ta in priority ? priority[ta] : 2;
-      const pb = tb in priority ? priority[tb] : 2;
+      const ta = isCarryBox(a) ? CARRY_CONTAINER_TYPE : (LEGACY_TYPE_MAP[a.containerType] || a.containerType || 'box');
+      const tb = isCarryBox(b) ? CARRY_CONTAINER_TYPE : (LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box');
+      const pa = ta in priority ? priority[ta] : 3;
+      const pb = tb in priority ? priority[tb] : 3;
       if (pa !== pb) return pa - pb;
       return compareBoxCodes(a, b);
     });
@@ -3380,10 +3422,7 @@
         <div class="trip-filter-tabs">
           <button type="button" class="room-tab ${ui.tripBagFilter === 'all' ? 'active' : ''}" data-trip-bag-filter="all">全部</button>
           ${bags
-            .map((b) => {
-              const type = getContainerTypeById(b.containerType);
-              return `<button type="button" class="room-tab ${ui.tripBagFilter === b.id ? 'active' : ''}" data-trip-bag-filter="${escapeHtml(b.id)}">${escapeHtml(type.emoji)} #${escapeHtml(b.code)} ${escapeHtml(type.label)}</button>`;
-            })
+            .map((b) => `<button type="button" class="room-tab ${ui.tripBagFilter === b.id ? 'active' : ''}" data-trip-bag-filter="${escapeHtml(b.id)}">${escapeHtml(formatBoxPillLabel(b))}</button>`)
             .join('')}
         </div>
       `;
@@ -3710,7 +3749,7 @@
     const bagLabels = (tpl.bagBoxIds || [])
       .map((id) => state.boxes.find((b) => b.id === id))
       .filter(Boolean)
-      .map((b) => `${getContainerTypeById(b.containerType).emoji} #${b.code}`)
+      .map((b) => (isCarryBox(b) ? '👤 随身' : `${getContainerTypeById(b.containerType).emoji} #${b.code}`))
       .join(' · ');
     const itemCount = Array.isArray(tpl.items) ? tpl.items.length : 0;
     const sub = [bagLabels, `${itemCount} 项`].filter(Boolean).join(' · ');
@@ -3757,7 +3796,7 @@
     }
     const isCarryType = (b) => {
       const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
-      return t === 'backpack' || t === 'suitcase';
+      return isCarryBox(b) || t === 'backpack' || t === 'suitcase';
     };
     const carryOrSelected = boxes.filter((b) => isCarryType(b) || selSet.has(b.id));
     const useCompact = compact && !showAll && carryOrSelected.length > 0 && carryOrSelected.length < boxes.length;
@@ -3798,9 +3837,9 @@
       const defaultBags = getSortedBoxesForTripPicker()
         .filter((b) => {
           const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType;
-          return t === 'backpack' || t === 'suitcase';
+          return isCarryBox(b) || t === 'backpack' || t === 'suitcase';
         })
-        .slice(0, 2)
+        .slice(0, 3)
         .map((b) => b.id);
       ui.tripTplBagIds = defaultBags.length ? defaultBags : (state.boxes[0] ? [state.boxes[0].id] : []);
       ui.tripTplItems = [];
@@ -3854,7 +3893,7 @@
     const toggleAllBtn = $('tripTplToggleAllBoxesBtn');
     const hasNonCarry = state.boxes.some((b) => {
       const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType || 'box';
-      return t !== 'backpack' && t !== 'suitcase' && !ui.tripTplBagIds.includes(b.id);
+      return !isCarryBox(b) && t !== 'backpack' && t !== 'suitcase' && !ui.tripTplBagIds.includes(b.id);
     });
     toggleAllBtn.classList.toggle('hidden', !hasNonCarry && !ui.tripTplShowAllBoxes);
     toggleAllBtn.textContent = ui.tripTplShowAllBoxes ? '仅看随行包' : `全部收纳位 (+${hiddenCount})`;
@@ -3884,9 +3923,8 @@
         `<button type="button" class="trip-tpl-bag-pill ${!ui.tripTplDraftTargetBoxId ? 'active' : ''}" data-pick-tpl-draft-bag="">不限</button>` +
         selectedBags
           .map((b) => {
-            const type = getContainerTypeById(b.containerType);
             const active = ui.tripTplDraftTargetBoxId === b.id;
-            return `<button type="button" class="trip-tpl-bag-pill ${active ? 'active' : ''}" data-pick-tpl-draft-bag="${escapeHtml(b.id)}">${escapeHtml(type.emoji)} #${escapeHtml(b.code)} ${escapeHtml(type.label)}</button>`;
+            return `<button type="button" class="trip-tpl-bag-pill ${active ? 'active' : ''}" data-pick-tpl-draft-bag="${escapeHtml(b.id)}">${escapeHtml(formatBoxPillLabel(b))}</button>`;
           })
           .join('');
     } else {
@@ -3910,9 +3948,8 @@
                  <button type="button" class="trip-tpl-bag-pill ${!it.targetBoxId ? 'active' : ''}" data-edit-tpl-item-bag="${idx}" data-bag-id="">不限</button>
                  ${selectedBags
                    .map((b) => {
-                     const type = getContainerTypeById(b.containerType);
                      const active = it.targetBoxId === b.id;
-                     return `<button type="button" class="trip-tpl-bag-pill ${active ? 'active' : ''}" data-edit-tpl-item-bag="${idx}" data-bag-id="${escapeHtml(b.id)}">${escapeHtml(type.emoji)} #${escapeHtml(b.code)} ${escapeHtml(type.label)}</button>`;
+                     return `<button type="button" class="trip-tpl-bag-pill ${active ? 'active' : ''}" data-edit-tpl-item-bag="${idx}" data-bag-id="${escapeHtml(b.id)}">${escapeHtml(formatBoxPillLabel(b))}</button>`;
                    })
                    .join('')}
                </div>`
@@ -4017,9 +4054,9 @@
       const defaults = getSortedBoxesForTripPicker()
         .filter((b) => {
           const t = LEGACY_TYPE_MAP[b.containerType] || b.containerType;
-          return t === 'backpack' || t === 'suitcase';
+          return isCarryBox(b) || t === 'backpack' || t === 'suitcase';
         })
-        .slice(0, 2)
+        .slice(0, 3)
         .map((b) => b.id);
       ui.tripStartBagIds = defaults.length ? defaults : [state.boxes[0].id];
     }

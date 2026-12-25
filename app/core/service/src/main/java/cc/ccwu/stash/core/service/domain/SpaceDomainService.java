@@ -18,6 +18,7 @@ import cc.ccwu.stash.core.service.repository.TripRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -125,6 +126,7 @@ public class SpaceDomainService {
         if (boxes != null && !boxes.isEmpty()) {
             insertBoxesAndItems(spaceId, boxes, items, now);
         }
+        ensureCarryBox(spaceId, spaceRepository.findBoxesBySpaceId(spaceId), now);
         return spaceRepository.findByCode(shareCode);
     }
 
@@ -137,7 +139,8 @@ public class SpaceDomainService {
         bundle.setContainerTypes(space.getContainerTypes() != null && !space.getContainerTypes().isEmpty()
                 ? space.getContainerTypes()
                 : ContainerTypeModel.DEFAULT_TYPES);
-        bundle.setBoxes(spaceRepository.findBoxesBySpaceId(space.getId()));
+        List<BoxModel> boxes = ensureCarryBox(space.getId(), spaceRepository.findBoxesBySpaceId(space.getId()), System.currentTimeMillis());
+        bundle.setBoxes(boxes);
         bundle.setItems(spaceRepository.findItemsBySpaceId(space.getId()));
         return bundle;
     }
@@ -166,7 +169,42 @@ public class SpaceDomainService {
         spaceRepository.deleteItemsBySpaceId(space.getId());
         spaceRepository.deleteBoxesBySpaceId(space.getId());
         insertBoxesAndItems(space.getId(), boxes, items, now);
+        ensureCarryBox(space.getId(), spaceRepository.findBoxesBySpaceId(space.getId()), now);
         return spaceRepository.findByCode(space.getCode());
+    }
+
+    private List<BoxModel> ensureCarryBox(String spaceId, List<BoxModel> existingBoxes, long now) {
+        if (existingBoxes != null) {
+            for (BoxModel b : existingBoxes) {
+                if (b != null && b.isCarryBox()) {
+                    return existingBoxes;
+                }
+            }
+        }
+        BoxModel carry = new BoxModel();
+        carry.setId(BoxModel.carryBoxIdForSpace(spaceId));
+        carry.setSpaceId(spaceId);
+        carry.setCode(BoxModel.CARRY_BOX_CODE);
+        carry.setName("");
+        carry.setContainerType(BoxModel.CARRY_CONTAINER_TYPE);
+        carry.setRoomId(RoomModel.FREE_ROOM_ID);
+        carry.setStatus("active");
+        carry.setTags(Collections.emptyList());
+        carry.setNote("");
+        carry.setPhotoUrl("");
+        carry.setCreatedAt(now);
+        carry.setUpdatedAt(now);
+        try {
+            spaceRepository.insertBox(carry);
+        } catch (RuntimeException ignored) {
+            return spaceRepository.findBoxesBySpaceId(spaceId);
+        }
+        List<BoxModel> merged = new ArrayList<>((existingBoxes != null ? existingBoxes.size() : 0) + 1);
+        merged.add(carry);
+        if (existingBoxes != null) {
+            merged.addAll(existingBoxes);
+        }
+        return merged;
     }
 
     @Transactional
@@ -179,8 +217,15 @@ public class SpaceDomainService {
             BoxModel normalized = normalizeBox(spaceId, box, now);
             spaceRepository.insertBox(normalized);
         } else if (spaceId.equals(existing.getSpaceId())) {
-            assignedCode = existing.getCode();
-            box.setCode(assignedCode);
+            if (existing.isCarryBox()) {
+                assignedCode = BoxModel.CARRY_BOX_CODE;
+                box.setCode(assignedCode);
+                box.setContainerType(BoxModel.CARRY_CONTAINER_TYPE);
+                box.setRoomId(RoomModel.FREE_ROOM_ID);
+            } else {
+                assignedCode = existing.getCode();
+                box.setCode(assignedCode);
+            }
             BoxModel normalized = normalizeBox(spaceId, box, now);
             spaceRepository.updateBox(normalized);
         } else {
@@ -223,6 +268,10 @@ public class SpaceDomainService {
 
     @Transactional
     public void deleteBox(String spaceId, String boxId, long now) {
+        BoxModel existing = spaceRepository.findBoxById(boxId);
+        if (existing != null && spaceId.equals(existing.getSpaceId()) && existing.isCarryBox()) {
+            throw new BizException(ErrorCodeEnum.PARAM_INVALID, "内置随身收纳位不可删除");
+        }
         spaceRepository.deleteItemsBySpaceAndBoxId(spaceId, boxId);
         spaceRepository.deleteBoxBySpaceAndId(spaceId, boxId);
         spaceRepository.touchSpace(spaceId, false, now);
